@@ -272,6 +272,7 @@
         </div>
         <nav>
           <div class="nav-item active" data-tab="jobs">Jobs &amp; Overview</div>
+          <div class="nav-item" data-tab="local">Local Jobs<span class="badge-cnt" id="localBadge">0</span></div>
           <div class="nav-item" data-tab="ntfy">Phone Alerts<span class="badge-cnt" id="ntfyBadge">0</span></div>
           <div class="nav-item" data-tab="mcp">Connections &amp; MCP</div>
           <div class="nav-item" data-tab="integrations">Integrations</div>
@@ -284,8 +285,8 @@
         <header id="topbar">
           <div id="htitle">Jobs &amp; Overview</div>
           <div id="hchips">
-            <span class="chip idle" id="chipAuto">Auto-discover</span>
-            <span class="chip idle" id="chipNtfy">ntfy</span>
+            <button type="button" class="chip idle" id="chipAuto" style="cursor:pointer;font-family:inherit;" title="Click to toggle Auto-Discover ON / OFF">Auto: off</button>
+            <span class="chip idle" id="chipNtfy">Alerts</span>
           </div>
         </header>
 
@@ -399,13 +400,47 @@
                   <div class="card-sub">Detect running models/scripts (Ollama, PyTorch, ComfyUI, Whisper, builds, ffmpeg) or paste a setup prompt into any AI/desktop app</div>
                 </div>
                 <div class="row">
-                  <button class="btn small primary" id="btnScanLocal" type="button">Scan Local Tasks</button>
+                  <button class="btn small primary" id="btnOpenLocalTab" type="button">Open Local Jobs &rsaquo;</button>
+                  <button class="btn small" id="btnScanLocal" type="button">Quick Scan</button>
                   <button class="btn small" id="btnCopyJobrun" type="button">Copy jobrun.py Cmd</button>
                   <button class="btn small" id="btnCopyAgentPrompt" type="button">Copy Connect Prompt</button>
                 </div>
               </div>
               <div class="muted" id="localScanStatus" style="margin-bottom:8px;">Read-only scan using <code>local_detect.py</code> (secrets masked automatically).</div>
               <div id="localScanList"></div>
+            </div>
+          </section>
+
+          <!-- TAB 2: LOCAL JOBS -->
+          <section class="panel" id="panel-local">
+            <div class="card">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">Tracked Local Jobs</div>
+                  <div class="card-sub">Local commands wrapped with <code>jobrun.py</code>, MCP jobs, or processes you chose to track</div>
+                </div>
+                <div class="row">
+                  <button class="btn small danger" id="btnClearLocalFinished" type="button">Clear Finished</button>
+                </div>
+              </div>
+              <div id="trackedLocalList"><div class="muted">No tracked local jobs yet — scan below and click <strong>Track</strong>, or wrap a command with <code>jobrun.py</code>.</div></div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">Running Local Processes &amp; ML Models</div>
+                  <div class="card-sub">Live read-only scan for Ollama, llama.cpp, vLLM, ComfyUI, PyTorch, Whisper, ffmpeg, Blender, Docker, builds &amp; scripts</div>
+                </div>
+                <div class="row">
+                  <button class="btn small primary" id="btnScanLocalFull" type="button">Scan Now</button>
+                  <button class="btn small" id="btnCopyJobrunFull" type="button">Copy jobrun.py Cmd</button>
+                  <button class="btn small" id="btnCopyPromptFull" type="button">Copy Connect Prompt</button>
+                </div>
+              </div>
+              <input type="text" id="localFilter" placeholder="Filter by PID, app/model name, or command line..." autocomplete="off" style="margin-bottom:10px;" />
+              <div class="muted" id="localFullStatus" style="margin-bottom:10px;">Click <strong>Scan Now</strong> to inspect long-running local tasks.</div>
+              <div id="localFullList"></div>
             </div>
           </section>
 
@@ -794,6 +829,7 @@
 
       const TAB_TITLES = {
         jobs: "Jobs & Overview",
+        local: "Local Jobs",
         ntfy: "Phone Alerts",
         mcp: "Connections & MCP",
         integrations: "Integrations",
@@ -814,6 +850,7 @@
         $$(".panel").forEach((p) => p.classList.toggle("active", p.id === "panel-" + tab));
         $("#htitle").textContent = TAB_TITLES[tab];
         if (tab === "integrations") refreshIntegrations();
+        if (tab === "local") runLocalScan(true);
       }
       $$(".nav-item").forEach((n) => n.onclick = () => selectTab(n.dataset.tab));
 
@@ -1315,6 +1352,7 @@
           updateNtfySubUrl();
         }
         renderJobs();
+        renderTrackedLocalJobs();
         renderAgentTasks();
         renderAlerts();
         renderMcp();
@@ -1497,7 +1535,16 @@
         });
       };
 
-      // Local task scanner + copyable setup prompt
+      // Top-right Auto toggle chip (1-click ON/OFF)
+      $("#chipAuto").onclick = () => {
+        const cur = (state.settings || {}).auto_discover !== false;
+        window.tray.dash("set-auto-discover", { enabled: !cur }).then((r) => {
+          if (r && r.ok) toast(!cur ? "Auto-discover turned ON" : "Auto-discover turned OFF");
+          else toast((r && r.error) || "Toggle failed", "err");
+        });
+      };
+
+      // Local Jobs screen + scanner + copyable setup prompt
       const CONNECT_PROMPT_TEXT = [
         "Connect this task/desktop app to Timer Tray so it tracks long-running work (models, training, builds, scripts) and notifies my phone.",
         "Use either:",
@@ -1505,49 +1552,160 @@
         "2) Or connect MCP stdio server: command=\"python\", args=[\"%USERPROFILE%\\.kaggle_monitor\\mcp_server.py\"] and call register_job / update_job / complete_job / fail_job.",
         "See %USERPROFILE%\\.kaggle_monitor\\AGENT_INSTRUCTIONS.md for full details.",
       ].join("\n");
-      $("#btnCopyJobrun").onclick = () => window.tray.dash("copy", { text: 'python %USERPROFILE%\\.kaggle_monitor\\jobrun.py "My Long Task" -- <command>' }).then(() => toast("jobrun.py command copied!"));
-      $("#btnCopyAgentPrompt").onclick = () => window.tray.dash("copy", { text: CONNECT_PROMPT_TEXT }).then(() => toast("Connect prompt copied!"));
-      $("#btnScanLocal").onclick = async () => {
-        const st = $("#localScanStatus");
-        const box = $("#localScanList");
-        st.textContent = "Scanning running local tasks, ML models & builds…";
-        const r = await window.tray.dash("scan-local");
-        if (!r || !r.ok) {
-          st.textContent = (r && r.error) || "Scan failed";
+      const JOBRUN_CMD_TEXT = 'python %USERPROFILE%\\.kaggle_monitor\\jobrun.py "My Long Task" -- <command>';
+      let lastLocalCandidates = [];
+      let lastLocalGrace = 90;
+
+      function detectCategory(c) {
+        const s = `${c.name || ""} ${c.cmdline_masked || ""}`.toLowerCase();
+        if (/ollama|llama|vllm|lm.?studio|comfyui|diffusion|kohya|whisper|torch|pytorch|transformers|diffusers|accelerate|deepspeed|train/.test(s)) return "ML / AI";
+        if (/ffmpeg|blender/.test(s)) return "Media";
+        if (/docker|podman/.test(s)) return "Container";
+        if (/cargo|rustc|gradle|maven|mvn|build|compile|pytest/.test(s)) return "Build";
+        if (/python|jupyter/.test(s)) return "Python";
+        if (/node|npm|npx/.test(s)) return "Node";
+        return "Process";
+      }
+
+      function renderTrackedLocalJobs() {
+        const box = $("#trackedLocalList");
+        const badge = $("#localBadge");
+        const locals = (state.jobs || []).filter((j) => j.type === "local");
+        const activeCount = locals.filter((j) => j.status === "running" || j.status === "queued").length;
+        if (badge) {
+          badge.textContent = String(activeCount || locals.length);
+          badge.classList.toggle("show", activeCount > 0);
+        }
+        if (!box) return;
+        if (!locals.length) {
+          box.innerHTML = '<div class="muted">No tracked local jobs yet — click <strong>Scan Now</strong> below and press <strong>Track</strong>, or wrap a command with <code>jobrun.py</code>.</div>';
           return;
         }
-        const cands = r.candidates || [];
-        st.textContent = `Found ${cands.length} running candidate(s) older than ${r.grace_seconds || 90}s.`;
-        if (!cands.length) {
-          box.innerHTML = '<div class="muted">No long-running local tasks detected right now.</div>';
-          return;
-        }
-        box.replaceChildren(...cands.slice(0, 12).map((c) => {
+        box.replaceChildren(...locals.map((j) => {
           const row = document.createElement("div");
           row.className = "job-row";
+          const st = j.status || "unknown";
           const pill = document.createElement("div");
-          pill.className = "status-pill running";
-          pill.textContent = "PID " + c.pid;
+          pill.className = "status-pill " + (["running","queued","finished","failed","cancelled","needs_input","waiting","interrupted","monitoring_lost"].includes(st) ? st : "unknown");
+          pill.textContent = st;
           const info = document.createElement("div");
           info.className = "job-info";
           const nm = document.createElement("div");
-          nm.className = "job-name";
-          nm.textContent = c.name;
+          nm.className = "job-name"; nm.textContent = j.name;
           const mt = document.createElement("div");
           mt.className = "job-meta mono";
-          mt.textContent = c.cmdline_masked || "";
-          mt.title = c.cmdline_masked || "";
+          mt.textContent = [j.source || "local", j.pid ? `PID ${j.pid}` : "", j.command || ""].filter(Boolean).join(" · ");
           info.append(nm, mt);
           const tm = document.createElement("div");
           tm.className = "job-times";
-          const age = document.createElement("div");
-          age.className = "job-clock";
-          age.textContent = fmtElapsed(c.age_seconds || 0);
-          tm.append(age);
-          row.append(pill, info, tm);
+          const clk = document.createElement("div");
+          clk.className = "job-clock";
+          if (j.started_at) { clk.dataset.start = String(j.started_at); }
+          clk.dataset.end = j.ended_at != null ? String(j.ended_at) : "";
+          clk.dataset.offset = "0";
+          clk.textContent = (j.elapsed || "--:--:--").replace(/^~/, "");
+          tm.append(clk);
+          const acts = document.createElement("div");
+          acts.className = "row";
+          if (j.job_id) {
+            const rb = document.createElement("button");
+            rb.className = "btn small danger"; rb.textContent = "Untrack";
+            rb.onclick = () => window.tray.dash("local-remove", { job_id: j.job_id }).then((r) => {
+              toast(r && r.ok ? "Removed local job" : ((r && r.error) || "Failed"), r && r.ok ? "ok" : "err");
+            });
+            acts.append(rb);
+          }
+          row.append(pill, info, tm, acts);
           return row;
         }));
-      };
+      }
+
+      function makeCandidateRow(c, compact = false) {
+        const row = document.createElement("div");
+        row.className = "job-row";
+        const cat = detectCategory(c);
+        const pill = document.createElement("div");
+        pill.className = "status-pill running";
+        pill.style.minWidth = "78px";
+        pill.textContent = cat;
+        const info = document.createElement("div");
+        info.className = "job-info";
+        const nm = document.createElement("div");
+        nm.className = "job-name";
+        nm.textContent = `${c.name}  (PID ${c.pid})`;
+        const mt = document.createElement("div");
+        mt.className = "job-meta mono";
+        mt.textContent = c.cmdline_masked || "";
+        mt.title = c.cmdline_masked || "";
+        info.append(nm, mt);
+        const tm = document.createElement("div");
+        tm.className = "job-times";
+        const age = document.createElement("div");
+        age.className = "job-clock";
+        age.textContent = fmtElapsed(c.age_seconds || 0);
+        tm.append(age);
+        const acts = document.createElement("div");
+        acts.className = "row";
+        const tb = document.createElement("button");
+        tb.className = "btn small primary";
+        tb.textContent = "Track";
+        tb.onclick = () => window.tray.dash("local-track", c).then((r) => {
+          toast(r && r.ok ? `Now tracking ${c.name}` : ((r && r.error) || "Track failed"), r && r.ok ? "ok" : "err");
+        });
+        acts.append(tb);
+        row.append(pill, info, tm, acts);
+        return row;
+      }
+
+      function renderLocalCandidates() {
+        const fullBox = $("#localFullList");
+        const quickBox = $("#localScanList");
+        const q = (($("#localFilter") && $("#localFilter").value) || "").trim().toLowerCase();
+        const filtered = lastLocalCandidates.filter((c) => {
+          if (!q) return true;
+          return `${c.pid} ${c.name} ${c.cmdline_masked} ${detectCategory(c)}`.toLowerCase().includes(q);
+        });
+        if (fullBox) {
+          if (!filtered.length) fullBox.innerHTML = '<div class="muted">No matching local processes found.</div>';
+          else fullBox.replaceChildren(...filtered.map((c) => makeCandidateRow(c, false)));
+        }
+        if (quickBox) {
+          if (!lastLocalCandidates.length) quickBox.innerHTML = '<div class="muted">No long-running local tasks detected right now.</div>';
+          else quickBox.replaceChildren(...lastLocalCandidates.slice(0, 6).map((c) => makeCandidateRow(c, true)));
+        }
+      }
+
+      async function runLocalScan(silent = false) {
+        const stQuick = $("#localScanStatus");
+        const stFull = $("#localFullStatus");
+        if (!silent) {
+          if (stQuick) stQuick.textContent = "Scanning running local tasks, ML models & builds…";
+          if (stFull) stFull.textContent = "Scanning running local tasks, ML models & builds…";
+        }
+        const r = await window.tray.dash("scan-local");
+        if (!r || !r.ok) {
+          const msg = (r && r.error) || "Scan failed";
+          if (stQuick) stQuick.textContent = "Scan error: " + msg;
+          if (stFull) stFull.textContent = "Scan error: " + msg;
+          return;
+        }
+        lastLocalCandidates = r.candidates || [];
+        lastLocalGrace = r.grace_seconds || 90;
+        const msg = `Found ${lastLocalCandidates.length} running candidate(s) older than ${lastLocalGrace}s. Click Track on any item to monitor it live.`;
+        if (stQuick) stQuick.textContent = msg;
+        if (stFull) stFull.textContent = msg;
+        renderLocalCandidates();
+      }
+
+      $("#btnOpenLocalTab").onclick = () => selectTab("local");
+      $("#btnScanLocal").onclick = () => runLocalScan(false);
+      $("#btnScanLocalFull").onclick = () => runLocalScan(false);
+      $("#localFilter").addEventListener("input", renderLocalCandidates);
+      $("#btnCopyJobrun").onclick = () => window.tray.dash("copy", { text: JOBRUN_CMD_TEXT }).then(() => toast("jobrun.py command copied!"));
+      $("#btnCopyJobrunFull").onclick = () => window.tray.dash("copy", { text: JOBRUN_CMD_TEXT }).then(() => toast("jobrun.py command copied!"));
+      $("#btnCopyAgentPrompt").onclick = () => window.tray.dash("copy", { text: CONNECT_PROMPT_TEXT }).then(() => toast("Connect prompt copied!"));
+      $("#btnCopyPromptFull").onclick = () => window.tray.dash("copy", { text: CONNECT_PROMPT_TEXT }).then(() => toast("Connect prompt copied!"));
+      $("#btnClearLocalFinished").onclick = () => window.tray.dash("local-clear").then((r) => toast(`Cleared ${(r && r.removed) || 0} finished local job(s)`));
       $("#btnDetectTgChat").onclick = async () => {
         const tok = $("#tgToken").value.trim();
         $("#tgTestResult").textContent = "Checking Telegram bot for recent /start message…";

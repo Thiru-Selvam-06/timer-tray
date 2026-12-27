@@ -1199,7 +1199,7 @@ function applyWindowAppIcon(w) {
 }
 
 function openDashboard(initialTab = "jobs") {
-  const tab = ["jobs", "ntfy", "mcp", "integrations", "settings"].includes(initialTab) ? initialTab : "jobs";
+  const tab = ["jobs", "local", "ntfy", "mcp", "integrations", "settings"].includes(initialTab) ? initialTab : "jobs";
   dashboardInitialTab = tab;
   if (dashboard && !dashboard.isDestroyed()) {
     pendingSwitchTab = tab;
@@ -2128,12 +2128,73 @@ if (!app.requestSingleInstanceLock()) {
           }
           case "scan-local": {
             try {
-              const out = await cli(PYTHON, [path.join(HOME, "local_detect.py")]);
-              const parsed = JSON.parse(out);
+              const out = await new Promise((resolve, reject) => {
+                execFile(
+                  PYTHON,
+                  [path.join(HOME, "local_detect.py")],
+                  { timeout: 30000, windowsHide: true, env: { ...process.env, PYTHONWARNINGS: "ignore" } },
+                  (err, stdout) => {
+                    if (err && !stdout) reject(new Error(err.message));
+                    else resolve(String(stdout || ""));
+                  },
+                );
+              });
+              const s = out.indexOf("{");
+              const e = out.lastIndexOf("}");
+              if (s < 0 || e <= s) throw new Error("Scanner returned no JSON output");
+              const parsed = JSON.parse(out.slice(s, e + 1));
               return { ok: true, ...parsed };
             } catch (err) {
               return { ok: false, error: String((err && err.message) || err).slice(0, 200) };
             }
+          }
+          case "local-track": {
+            const pid = Number(payload && payload.pid);
+            if (!Number.isInteger(pid) || pid <= 0) throw new Error("Valid PID is required");
+            const name = String((payload && payload.name) || `PID ${pid}`).trim().slice(0, 80);
+            const createTime = Number(payload && payload.create_time) || now();
+            const jobId = `pid-${pid}-${Math.floor(createTime)}`;
+            const file = path.join(JOBS, `${jobId}.json`);
+            const rec = {
+              job_id: jobId,
+              name,
+              type: "local",
+              source: "manual",
+              user_managed: true,
+              agent_reported: false,
+              provider_verified: false,
+              pid,
+              pid_create_time: createTime,
+              status: "running",
+              started_at: createTime,
+              heartbeat: now(),
+              ended_at: null,
+              command: String((payload && payload.cmdline_masked) || "").slice(0, 300),
+            };
+            fs.mkdirSync(JOBS, { recursive: true });
+            const tmp = file + ".tmp";
+            fs.writeFileSync(tmp, JSON.stringify(rec, null, 2) + "\n", "utf8");
+            fs.renameSync(tmp, file);
+            tick();
+            return { ok: true, job_id: jobId };
+          }
+          case "local-remove": {
+            const jobId = String((payload && payload.job_id) || "").trim();
+            if (!/^[A-Za-z0-9_-]+$/.test(jobId)) throw new Error("Invalid local job ID");
+            const target = path.join(JOBS, `${jobId}.json`);
+            fs.rmSync(target, { force: true });
+            tick();
+            return { ok: true };
+          }
+          case "local-clear": {
+            let removed = 0;
+            for (const lj of localJobs()) {
+              if (["finished", "cancelled", "failed", "interrupted", "monitoring_lost"].includes(lj.status)) {
+                try { fs.rmSync(lj.file, { force: true }); removed++; } catch (e) {}
+              }
+            }
+            tick();
+            return { ok: true, removed };
           }
           case "test-alert": {
             if (notifier.hasTelegram && notifier.hasTelegram()) {

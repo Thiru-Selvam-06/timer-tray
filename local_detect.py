@@ -1,4 +1,4 @@
-"""Read-only local process discovery helper for Timer Tray.
+r"""Read-only local process discovery helper for Timer Tray.
 
 Scans running processes via psutil and returns candidate long-running jobs that
 the user may want to track. Never auto-creates alerts or auto-promotes to
@@ -142,8 +142,5 @@ def discover_candidates():
 
 
 if __name__ == "__main__":
-    import sys
     result = discover_candidates()
     print(json.dumps(result, indent=2))
-    if not result["enabled"]:
-        print("\n(local_detect_enabled is false — opt-in in config.json)", file=sys.stderr)
