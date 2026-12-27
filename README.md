@@ -91,20 +91,28 @@ Stop alt-tabbing to check whether a model training run, build, notebook, CI work
 - Windows 10 or Windows 11
 - Node.js 18+ (for Electron tray app)
 - Python 3.10+ (for `jobrun.py`, `local_detect.py`, `hook.py`, `mcp_server.py`, `kclock.py`)
-- Optional: `psutil` (`pip install psutil`) for `jobrun.py` and `local_detect.py`
-- Optional: `gh` CLI (for GitHub Actions) and `kaggle` CLI (for Kaggle notebooks)
+- **Required Python package for local tracking:** `pip install psutil` (required by `jobrun.py` and `local_detect.py`)
+- Optional Python packages:
+  - `pip install mcp` (required for `mcp_server.py` stdio MCP server)
+  - `pip install kaggle` (required for optional Kaggle notebook monitoring)
+- Optional CLI: `gh` CLI (for GitHub Actions)
 
-### 1. Clone & Install
+### 1. Clone Into `%USERPROFILE%\.kaggle_monitor` & Install
 
-```bash
-git clone https://github.com/Thiru-Selvam-06/timer-tray.git
-cd timer-tray/tray
+> `hook.py` expects the tray app at `%USERPROFILE%\.kaggle_monitor\tray\launch_tray.vbs`, so cloning directly there makes hooks and long-task auto-launch work out of the box.
+
+```powershell
+git clone https://github.com/Thiru-Selvam-06/timer-tray.git "$env:USERPROFILE\.kaggle_monitor"
+cd "$env:USERPROFILE\.kaggle_monitor\tray"
 npm install
+pip install psutil
 ```
+
+*(Optional: run `pip install mcp` for the MCP server and `pip install kaggle` for Kaggle monitoring.)*
 
 ### 2. Create Your Local Config
 
-Copy `config.example.json` to `%USERPROFILE%\.kaggle_monitor\config.json` and copy the Python helpers (`hook.py`, `jobrun.py`, `kclock.py`, `local_detect.py`, `mcp_server.py`, `AGENT_INSTRUCTIONS.md`) into `%USERPROFILE%\.kaggle_monitor\`.
+Copy `config.example.json` to `%USERPROFILE%\.kaggle_monitor\config.json` and edit your alert channels / jobs (or configure them in the Dashboard UI after launch).
 
 ### 3. Run Timer Tray
 

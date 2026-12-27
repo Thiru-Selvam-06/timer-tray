@@ -197,6 +197,7 @@ async function runPoll(env: Env, origin: string | null): Promise<StoredState> {
   const repeatMs = Math.max(30, Number(env.REPEAT_SECONDS || 120)) * 1000;
   const repeatMax = Math.max(1, Number(env.REPEAT_TIMES || 5));
   const errors: string[] = [];
+  let dirty = false;
 
   try {
     const mine = await kaggleListMine(env);
@@ -247,35 +248,51 @@ async function runPoll(env: Env, origin: string | null): Promise<StoredState> {
           updated_at: nowSec,
         };
 
-        // Fire alert exactly once on active -> done transition
+        // Fire alert exactly once on active -> done transition.
+        // Enqueue into st.pending BEFORE sending so transient ntfy failures always retry on the next cron.
         if (prev && ACTIVE.has(prev.status) && DONE.has(mapped) && lastAlerted !== mapped) {
           const alertId = crypto.randomUUID();
           const title = `${nextJob.name}: ${mapped.toUpperCase()}`;
           const message = `Time: ${nextJob.elapsed}.` + (nextJob.reason ? ` Reason: ${nextJob.reason}` : "");
           const important = true;
+          const pendingEntry: PendingAlert = {
+            id: alertId,
+            job_id: ref,
+            title,
+            message,
+            priority: mapped === "failed" ? 5 : 4,
+            sent: 0,
+            next_ms: nowMs,
+            created_ms: nowMs,
+          };
+          st.pending.push(pendingEntry);
+          nextJob.last_alerted = mapped;
+          dirty = true;
           const sendRes = await sendNtfy(env, origin, {
             id: alertId,
             title,
             message,
-            priority: mapped === "failed" ? 5 : 4,
+            priority: pendingEntry.priority,
             important,
           });
           if (sendRes.ok) {
-            st.pending.push({
-              id: alertId,
-              job_id: ref,
-              title,
-              message,
-              priority: mapped === "failed" ? 5 : 4,
-              sent: 1,
-              next_ms: nowMs + repeatMs,
-              created_ms: nowMs,
-            });
-            nextJob.last_alerted = mapped;
+            pendingEntry.sent = 1;
+            pendingEntry.next_ms = nowMs + repeatMs;
           } else {
             errors.push(sendRes.error);
           }
         }
+        const jobChanged =
+          !prev ||
+          prev.status !== nextJob.status ||
+          prev.raw_status !== nextJob.raw_status ||
+          prev.started_at !== nextJob.started_at ||
+          prev.ended_at !== nextJob.ended_at ||
+          prev.last_alerted !== nextJob.last_alerted ||
+          prev.reason !== nextJob.reason ||
+          prev.name !== nextJob.name ||
+          prev.last_run_time !== nextJob.last_run_time;
+        if (jobChanged) dirty = true;
         st.jobs[ref] = nextJob;
       } catch (e) {
         errors.push(e instanceof Error ? e.message : String(e));
@@ -285,13 +302,14 @@ async function runPoll(env: Env, origin: string | null): Promise<StoredState> {
     errors.push(e instanceof Error ? e.message : String(e));
   }
 
-  // Repeat any unacknowledged important alerts that are due
+  // Repeat any unacknowledged important alerts (or retry failed initial sends where sent === 0)
   const remaining: PendingAlert[] = [];
   for (const p of st.pending) {
     if (nowMs >= p.next_ms) {
+      const label = p.sent > 0 ? `${p.title} (reminder ${p.sent + 1}/${repeatMax})` : p.title;
       const r = await sendNtfy(env, origin, {
         id: p.id,
-        title: `${p.title} (reminder ${p.sent + 1}/${repeatMax})`,
+        title: label,
         message: p.message,
         priority: p.priority,
         important: true,
@@ -299,16 +317,23 @@ async function runPoll(env: Env, origin: string | null): Promise<StoredState> {
       if (r.ok) {
         p.sent += 1;
         p.next_ms = nowMs + repeatMs;
+        dirty = true;
       } else {
         errors.push(r.error);
       }
     }
     if (p.sent < repeatMax) remaining.push(p);
+    else dirty = true;
   }
+  const nextErr = errors.slice(0, 3).join(" | ");
+  if (nextErr !== st.last_error) dirty = true;
   st.pending = remaining;
   st.last_poll_ms = nowMs;
-  st.last_error = errors.slice(0, 3).join(" | ");
-  await saveState(env, st);
+  st.last_error = nextErr;
+  // Save to KV ONLY when jobs, pending alerts, or error state actually changed (stays well under 1,000 free writes/day!)
+  if (dirty) {
+    await saveState(env, st);
+  }
   return st;
 }
 

@@ -41,17 +41,26 @@ module.exports = function makeNotifier(config, opts = {}) {
   let lastAckPollMs = 0;
 
   const pending = new Map();
+  const channelRetries = new Map(); // retry queue for Telegram, Discord, and generic Webhook blips
   const seenAckIds = new Set(); // tracks ntfy message IDs (replay dedupe) AND acked alert IDs
   let ackSince = nowSec();
   let lastSavedJson = null;
   let busy = false;
   let lastError = "";
-  const metrics = { ackPolls: 0, diskWrites: 0, acksApplied: 0, replaysIgnored: 0, malformedLines: 0 };
+  const metrics = {
+    ackPolls: 0,
+    diskWrites: 0,
+    acksApplied: 0,
+    replaysIgnored: 0,
+    malformedLines: 0,
+    channelRetriesQueued: 0,
+    channelRetriesSucceeded: 0,
+  };
 
   function serializeState() {
     return JSON.stringify(
       {
-        version: 2,
+        version: 3,
         ack_since: ackSince,
         seen_ack_ids: [...seenAckIds].slice(-MAX_SEEN_ACK_IDS),
         pending: [...pending.entries()].map(([id, p]) => ({
@@ -60,6 +69,15 @@ module.exports = function makeNotifier(config, opts = {}) {
           sent: p.sent,
           next: p.next,
           created_at: p.created_at,
+        })),
+        channel_retries: [...channelRetries.entries()].map(([id, r]) => ({
+          id,
+          channel: r.channel,
+          title: r.title,
+          message: r.message,
+          attempts: r.attempts,
+          next: r.next,
+          created_at: r.created_at,
         })),
       },
       null,
@@ -95,6 +113,19 @@ module.exports = function makeNotifier(config, opts = {}) {
           for (const sid of parsed.seen_ack_ids) rememberSeenAck(sid);
         }
         if (Array.isArray(parsed.pending)) items = parsed.pending;
+        if (Array.isArray(parsed.channel_retries)) {
+          for (const r of parsed.channel_retries) {
+            if (!r || !r.id || !r.channel || !r.title) continue;
+            channelRetries.set(String(r.id), {
+              channel: String(r.channel),
+              title: String(r.title),
+              message: String(r.message || ""),
+              attempts: Number(r.attempts) || 1,
+              next: Number(r.next) || nowMs() + gap,
+              created_at: Number(r.created_at) || nowMs(),
+            });
+          }
+        }
       }
       let earliestAlertSec = null;
       for (const entry of items) {
@@ -321,15 +352,44 @@ module.exports = function makeNotifier(config, opts = {}) {
     }
   }
 
+  function queueChannelRetry(channel, title, message) {
+    const id = crypto.randomUUID();
+    const createdAt = nowMs();
+    channelRetries.set(id, {
+      channel,
+      title: String(title || ""),
+      message: String(message || ""),
+      attempts: 1,
+      next: createdAt + gap,
+      created_at: createdAt,
+    });
+    metrics.channelRetriesQueued += 1;
+    savePending();
+    return id;
+  }
+
+  function deliverWithRetry(channel, fn, title, message) {
+    return Promise.resolve()
+      .then(() => fn(title, message))
+      .then((res) => {
+        if (!res || !res.ok) queueChannelRetry(channel, title, message);
+        return res;
+      })
+      .catch(() => {
+        queueChannelRetry(channel, title, message);
+        return { ok: false, error: "queued for retry" };
+      });
+  }
+
   async function send(title, message, priority, important) {
     if (tgEnabled) {
-      postTelegram(title, message).catch(() => {});
+      deliverWithRetry("telegram", postTelegram, title, message);
     }
     if (discordEnabled) {
-      postDiscord(title, message).catch(() => {});
+      deliverWithRetry("discord", postDiscord, title, message);
     }
     if (webhookEnabled) {
-      postWebhook(title, message).catch(() => {});
+      deliverWithRetry("webhook", postWebhook, title, message);
     }
     if (!ntfyEnabled || !topic) return null;
     const body = { topic, title, message, priority };
@@ -457,6 +517,27 @@ module.exports = function makeNotifier(config, opts = {}) {
         if (p.sent >= max) pending.delete(id);
         changed = true;
       }
+      const dueRetries = [...channelRetries].filter(([, r]) => now >= r.next);
+      for (const [id, r] of dueRetries) {
+        let res = { ok: false };
+        if (r.channel === "telegram" && tgEnabled) res = await postTelegram(r.title, r.message);
+        else if (r.channel === "discord" && discordEnabled) res = await postDiscord(r.title, r.message);
+        else if (r.channel === "webhook" && webhookEnabled) res = await postWebhook(r.title, r.message);
+        else {
+          channelRetries.delete(id);
+          changed = true;
+          continue;
+        }
+        if (res && res.ok) {
+          channelRetries.delete(id);
+          metrics.channelRetriesSucceeded += 1;
+        } else {
+          r.attempts += 1;
+          r.next = nowMs() + gap;
+          if (r.attempts >= max) channelRetries.delete(id);
+        }
+        changed = true;
+      }
       if (changed) savePending();
     } finally {
       busy = false;
@@ -548,7 +629,7 @@ module.exports = function makeNotifier(config, opts = {}) {
       pending.clear();
       savePending();
     },
-    waiting: () => pending.size,
+    waiting: () => pending.size + channelRetries.size,
     pendingList: () =>
       [...pending.entries()].map(([id, p]) => ({
         id,
