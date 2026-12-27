@@ -5,27 +5,50 @@
 ## Links
 - Repository: https://github.com/Thiru-Selvam-06/timer-tray
 - Website: https://thiru-selvam-06.github.io/timer-tray/
+- 2x Speed Demo MP4: https://thiru-selvam-06.github.io/timer-tray/demo-2x.mp4
 - README: https://github.com/Thiru-Selvam-06/timer-tray/blob/main/README.md
 - Agent/MCP Instructions: https://github.com/Thiru-Selvam-06/timer-tray/blob/main/AGENT_INSTRUCTIONS.md
+- Cloud Worker Docs (Telegram): https://github.com/Thiru-Selvam-06/timer-tray/blob/main/cloud_worker/README.md
 - License: MIT
 
 ## Core Capabilities
-- **Local command wrapper (`jobrun.py`)**: UUID4 task identity, atomic heartbeat JSON, graceful child process-tree shutdown, automatic secret masking.
-- **Local process & ML model scanner (`local_detect.py`)**: Read-only psutil scanner detecting Ollama, llama.cpp, vLLM, LM Studio, ComfyUI, Stable Diffusion, Whisper, PyTorch/torchrun, Accelerate, DeepSpeed, Diffusers, Transformers, Jupyter, ffmpeg, Blender, Cargo, pytest, Docker, Python, Node, Java/Gradle/Maven.
-- **AI Agent Hooks (`hook.py`)**: Automatic tracking for Antigravity (and hook support for Claude Code, Cursor, Codex CLI). Launches Timer Tray silently only when a task runs >= `min_minutes` or enters `waiting`.
-- **MCP Server (`mcp_server.py`)**: 8 stdio tools (`register_job`, `update_job`, `request_attention`, `complete_job`, `fail_job`, `cancel_job`, `get_job`, `list_jobs`).
-- **Providers**: GitHub Actions (exact `run_id` tracking via `gh` CLI), generic HTTP/JSON status polling, optional Kaggle CLI notebook monitoring.
-- **Mobile Alerts (`tray/notify.js`)**: Telegram Bot API (with offline QR code), Discord Webhook, generic JSON Webhook (Slack, Gotify, Pushover relays, Home Assistant, n8n), and legacy ntfy with persistent ACK recovery.
-- **Desktop UI (`tray/`)**: Electron app with transparent color-changing mascot (`mascot.html`), resizable Apple Live Activity mini tray (`dot.html`), full popover (`index.html`), and unified pitch-black Dashboard/Settings (`dashboard.html`).
-- **Optional 24/7 Cloud Companion (`cloud_worker/`)**: Cloudflare Worker template for monitoring cloud jobs while the PC is off.
+- **Local command wrapper (`jobrun.py`)**: UUID4 task identity, atomic heartbeat JSON, graceful child process-tree shutdown, automatic secret masking, and `--important` alert priority.
+- **Local process & ML model scanner (`local_detect.py`)**: Read-only psutil scanner detecting Ollama, llama.cpp, vLLM, LM Studio, ComfyUI, Stable Diffusion, Whisper, PyTorch/torchrun, Accelerate, DeepSpeed, Diffusers, Transformers, Jupyter, ffmpeg, Blender, Cargo, pytest, Docker, Python, Node, Java/Gradle/Maven. Accessible from the dedicated **Local Jobs** screen with search/filter and one-click `Track` (reports exit as `"ended (result unknown)"` when exit code is unavailable; use `jobrun.py` for exact exit status).
+- **AI Agent Hooks (`hook.py`)**: Automatic tracking for Antigravity (plus hook templates for Claude Code, Cursor, Codex CLI). Launches Timer Tray silently only when a task runs >= `min_minutes` or enters `waiting`.
+- **MCP Server (`mcp_server.py`)**: 8 stdio tools (`register_job`, `update_job`, `request_attention`, `complete_job`, `fail_job`, `cancel_job`, `get_job`, `list_jobs`). Tracks any `agent_reported: true` source (`cursor`, `claude`, `antigravity`, `mcp`, etc.) with a 6-hour silent timeout.
+- **Providers**: GitHub Actions (exact `run_id` tracking via `gh` CLI), generic HTTP/JSON status polling, optional Kaggle CLI notebook monitoring (`auto_discover` defaults to `false`, `120s` default / `60s` min when enabled).
+- **Mobile Alerts (`tray/notify.js`)**: Telegram Bot API (with offline QR code), Discord Webhook, generic JSON Webhook (Slack, Gotify, Pushover relays, Home Assistant, n8n), and legacy ntfy with persistent ACK cursor and bounded exponential retry backoff across multi-hour outages.
+- **Desktop UI (`tray/`)**: Electron app with backgroundless color-changing mascot (`mascot.html`, hover `×` button with quit confirmation dialog), resizable Apple Live Activity mini tray (`dot.html`), full popover (`index.html`), and unified pitch-black Dashboard/Settings (`dashboard.html`) including a clickable top-right `Auto` toggle.
+- **Optional 24/7 Cloud Companion (`cloud_worker/`)**: Cloudflare Worker using Telegram Bot API webhook (`/tg-webhook/<ACK_TOKEN>`), inline `Seen` buttons, empty-`{}` -> `QUEUED` fix, Kaggle UTC re-anchoring, dirty-gated KV writes with a 10-minute heartbeat, and enqueue-before-send Telegram retries.
 
-## Quick Install
-```bash
-git clone https://github.com/Thiru-Selvam-06/timer-tray.git
-cd timer-tray/tray
+## Accurate Quick Install (Windows 10/11)
+
+> `hook.py` expects the tray app at `%USERPROFILE%\.kaggle_monitor\tray\launch_tray.vbs`.
+
+### Requirements
+- Node.js 18+
+- Python 3.10+
+- Required for `jobrun.py` and `local_detect.py`: `pip install psutil`
+- Optional: `pip install mcp` (for `mcp_server.py`), `pip install kaggle` (for Kaggle notebooks), `gh` CLI (for GitHub Actions)
+
+### Install Steps
+```powershell
+# If %USERPROFILE%\.kaggle_monitor already exists with files, back it up first.
+git clone https://github.com/Thiru-Selvam-06/timer-tray.git "$env:USERPROFILE\.kaggle_monitor"
+cd "$env:USERPROFILE\.kaggle_monitor\tray"
 npm install
+pip install psutil
+Copy-Item "$env:USERPROFILE\.kaggle_monitor\config.example.json" "$env:USERPROFILE\.kaggle_monitor\config.json"
 npm start
 ```
+
+Optional extras:
+```powershell
+pip install mcp     # Required for mcp_server.py
+pip install kaggle  # Optional for Kaggle notebook monitoring
+```
+
+For a windowless launch, run `tray\launch_tray.vbs`.
 
 ## Keywords
 timer tray, long running task monitor, windows system tray timer, electron floating timer, apple live activity windows, mcp task tracker, ai agent hook monitor, ollama monitor, pytorch training alert, comfyui monitor, github actions notifier, kaggle notebook monitor, telegram job alerts, discord webhook alerts, ntfy desktop monitor, local-first developer tool

@@ -102,6 +102,7 @@ Stop alt-tabbing to check whether a model training run, build, notebook, CI work
 > `hook.py` expects the tray app at `%USERPROFILE%\.kaggle_monitor\tray\launch_tray.vbs`, so cloning directly there makes hooks and long-task auto-launch work out of the box.
 
 ```powershell
+# If %USERPROFILE%\.kaggle_monitor already exists with files, back it up (or clone elsewhere and copy tray/ + *.py over) first.
 git clone https://github.com/Thiru-Selvam-06/timer-tray.git "$env:USERPROFILE\.kaggle_monitor"
 cd "$env:USERPROFILE\.kaggle_monitor\tray"
 npm install
