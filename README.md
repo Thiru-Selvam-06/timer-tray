@@ -13,6 +13,41 @@
 
 ---
 
+## 2× Speed Walkthrough Video
+
+![Timer Tray 2x Speed Tour](docs/demo-2x.gif)
+
+**[Watch / Download Full HD 2× Speed MP4 (`demo-2x.mp4`)](https://thiru-selvam-06.github.io/timer-tray/demo-2x.mp4)**
+
+---
+
+## Screenshots
+
+### Transparent Color-Changing Mascot
+No square background — the mascot body itself shifts color to represent your job state:
+
+![Timer Tray transparent mascot states](docs/mascot-states.png)
+
+### Apple Live Activity Mini Tray & Full Tray Popover
+
+<p align="center">
+  <img src="docs/mini-tray-running.png" alt="Timer Tray Apple Live Activity Mini Tray" width="440" />
+  &nbsp;&nbsp;
+  <img src="docs/full-tray.png" alt="Timer Tray Full Popover" width="380" />
+</p>
+
+### Main Dashboard & Control Hub
+
+| Jobs, Agent Tasks & Local ML Scanner | Phone Alerts (Telegram QR, Discord, Webhook, ntfy) |
+| :---: | :---: |
+| ![Jobs & Overview Dashboard](docs/dashboard-jobs.png) | ![Phone Alerts Dashboard](docs/dashboard-alerts.png) |
+
+| Integrations & MCP | Settings & Mascot Controls |
+| :---: | :---: |
+| ![Integrations Dashboard](docs/dashboard-integrations.png) | ![Settings Dashboard](docs/dashboard-settings.png) |
+
+---
+
 ## Why Timer Tray?
 
 Stop alt-tabbing to check whether a model training run, build, notebook, CI workflow, or AI agent finished or got stuck in a queue. Timer Tray keeps a tiny, distraction-free floating mascot and resizable **Apple Live Activity** card on your desktop, and pings your phone the moment a job completes, fails, or needs input.
