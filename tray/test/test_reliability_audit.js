@@ -185,7 +185,31 @@ async function run() {
     assert.strictEqual(ctx2.sentAlerts.length, 1, "interrupted job must alert exactly once");
     assert(ctx2.sentAlerts[0].title.includes("INTERRUPTED"), `expected INTERRUPTED alert, got ${ctx2.sentAlerts[0].title}`);
     assert.strictEqual(ctx2.sentAlerts[0].important, true, "interrupted jobrun --important must pass important=true");
-    console.log("[PASS 2/5] real localJobs()+tick(): killed jobrun PID resolves to interrupted and alerts once");
+    console.log("[PASS 2/6] real localJobs()+tick(): killed jobrun PID resolves to interrupted and alerts once");
+
+    // 2b. Real localJobs() + tick(): manually Tracked PID exit says "ended (result unknown)" (not INTERRUPTED)
+    const manDir = path.join(root, "man");
+    fs.mkdirSync(manDir, { recursive: true });
+    fs.writeFileSync(path.join(manDir, "pid-1.json"), JSON.stringify({
+      job_id: "pid-1",
+      name: "my training",
+      source: "manual",
+      pid: 88888,
+      pid_create_time: t0 - 120,
+      status: "running",
+      started_at: t0 - 120,
+      heartbeat: t0 - 120,
+    }));
+    let manAlive = true;
+    const ctx2b = makeSandbox(manDir, t0, { isProcessAlive: () => manAlive });
+    ctx2b.tick();
+    manAlive = false;
+    ctx2b.setNow(t0 + 60);
+    ctx2b.tick();
+    assert.strictEqual(ctx2b.sentAlerts.length, 1, "manual tracked PID exit must alert once");
+    assert.strictEqual(ctx2b.sentAlerts[0].title, "my training: ended (result unknown)", `unexpected manual title: ${ctx2b.sentAlerts[0].title}`);
+    assert(ctx2b.sentAlerts[0].message.includes("jobrun.py"), "manual exit message should mention jobrun.py");
+    console.log("[PASS 3/6] real localJobs()+tick(): manual Tracked PID exit alerts 'ended (result unknown)'");
 
     // 3. Real localJobs() + tick(): MCP job silent > 6h becomes monitoring_lost, then finished STILL alerts
     const mcpDir = path.join(root, "mcp");
@@ -215,7 +239,7 @@ async function run() {
     }));
     ctx3.tick();
     assert.strictEqual(ctx3.sentAlerts.length, 1, "monitoring_lost -> finished must still fire completion alert");
-    console.log("[PASS 3/5] real localJobs()+tick(): MCP >6h monitoring_lost -> finished still alerts");
+    console.log("[PASS 4/6] real localJobs()+tick(): MCP >6h monitoring_lost -> finished still alerts");
 
     // 4. Real notify.js exponential retry queue across outages
     const nDir = path.join(root, "n");
@@ -240,16 +264,16 @@ async function run() {
     clock += 250000; await n.tick(); // attempt 4 succeeds!
     assert.strictEqual(n.getState().metrics.channelRetriesSucceeded, 1);
     assert.strictEqual(n.waiting(), 0);
-    console.log("[PASS 4/5] real notify.js: exponential retry backoff survives multi-step outage");
+    console.log("[PASS 5/6] real notify.js: exponential retry backoff survives multi-step outage");
 
     // 5. cloud_worker dirty-write + 10-min heartbeat + enqueue-before-send
     const cwSrc = fs.readFileSync(path.join(__dirname, "..", "..", "cloud_worker", "src", "index.ts"), "utf8");
     assert(cwSrc.includes("HEARTBEAT_MS = 10 * 60 * 1000"), "cloud worker must heartbeat every 10 min");
     assert(cwSrc.includes("if (dirty || heartbeatDue)"), "cloud worker must gate KV saves on dirty or heartbeat");
     assert(cwSrc.indexOf("st.pending.push(pendingEntry);") < cwSrc.indexOf("const sendRes = await sendNtfy("), "enqueue before send");
-    console.log("[PASS 5/5] cloud_worker: 10-min heartbeat + dirty KV save + enqueue-before-send verified");
+    console.log("[PASS 6/6] cloud_worker: 10-min heartbeat + dirty KV save + enqueue-before-send verified");
 
-    console.log("\nALL 5/5 REAL-CODE RELIABILITY AUDIT TESTS PASSED.");
+    console.log("\nALL 6/6 REAL-CODE RELIABILITY AUDIT TESTS PASSED.");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

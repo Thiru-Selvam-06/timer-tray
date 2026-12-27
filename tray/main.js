@@ -1324,9 +1324,14 @@ function menu() {
 }
 
 function alertDone(j) {
-  const title = j.name + ": " + j.status.toUpperCase();
+  const manualExit = j.status === "interrupted" && j.source === "manual";
+  const title = manualExit
+    ? j.name + ": ended (result unknown)"
+    : j.name + ": " + j.status.toUpperCase();
   let message = "Time: " + j.elapsed + ".";
-  if (j.status === "failed" && settings.send_reason) {
+  if (manualExit) {
+    message += " Start with jobrun.py to capture exact exit status.";
+  } else if (j.status === "failed" && settings.send_reason) {
     const why = j.reason || j.problem;
     if (why) message += " Reason: " + why.slice(0, 200);
   }
