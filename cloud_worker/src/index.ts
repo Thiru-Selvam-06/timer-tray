@@ -327,11 +327,14 @@ async function runPoll(env: Env, origin: string | null): Promise<StoredState> {
   }
   const nextErr = errors.slice(0, 3).join(" | ");
   if (nextErr !== st.last_error) dirty = true;
+  // Write a heartbeat at most once every 10 minutes (~144/day) so the mobile UI stays trustworthy
+  // while leaving >850 KV writes/day headroom on Cloudflare's 1,000/day free tier.
+  const HEARTBEAT_MS = 10 * 60 * 1000;
+  const heartbeatDue = nowMs - (st.last_poll_ms || 0) >= HEARTBEAT_MS;
   st.pending = remaining;
-  st.last_poll_ms = nowMs;
-  st.last_error = nextErr;
-  // Save to KV ONLY when jobs, pending alerts, or error state actually changed (stays well under 1,000 free writes/day!)
-  if (dirty) {
+  if (dirty || heartbeatDue) {
+    st.last_poll_ms = nowMs;
+    st.last_error = nextErr;
     await saveState(env, st);
   }
   return st;

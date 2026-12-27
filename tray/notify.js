@@ -29,6 +29,8 @@ module.exports = function makeNotifier(config, opts = {}) {
       : Boolean(topic && !tgEnabled && !discordEnabled && !webhookEnabled);
   const gap = Math.max(5, Number((config && config.repeat_seconds) || 120)) * 1000;
   const max = Math.max(1, Number((config && config.repeat_times) || 5));
+  const channelRetryMax = Math.max(max, 12);
+  const channelRetryDelay = (attempts) => Math.min(30 * 60 * 1000, gap * Math.pow(2, Math.max(0, attempts - 1)));
   const dataDir = opts.dataDir || path.join(os.homedir(), ".kaggle_monitor");
   const PENDING_FILE = path.join(dataDir, "pending.json");
   const fetchFn = opts.fetch || global.fetch;
@@ -533,8 +535,8 @@ module.exports = function makeNotifier(config, opts = {}) {
           metrics.channelRetriesSucceeded += 1;
         } else {
           r.attempts += 1;
-          r.next = nowMs() + gap;
-          if (r.attempts >= max) channelRetries.delete(id);
+          r.next = nowMs() + channelRetryDelay(r.attempts);
+          if (r.attempts >= channelRetryMax) channelRetries.delete(id);
         }
         changed = true;
       }

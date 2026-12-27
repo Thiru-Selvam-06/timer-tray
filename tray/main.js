@@ -625,10 +625,11 @@ function localJobs() {
       const createTime = j.pid_create_time || null;
       const exitCode = j.exit_code;
       const source = j.source || "local";
+      const isAgentJob = source === "mcp" || j.agent_reported === true;
       const heartbeatAge = j.heartbeat ? now() - j.heartbeat : Infinity;
       const hasTrackedPid = pid != null && createTime != null;
       const stale =
-        source === "mcp"
+        isAgentJob
           ? heartbeatAge > 6 * 3600
           : (source === "jobrun" || hasTrackedPid)
             ? heartbeatAge > 30
@@ -647,8 +648,8 @@ function localJobs() {
           if (createTime != null && !pidAlive) {
             // Process existed but is confirmed gone without an exit code.
             resolved = "interrupted";
-          } else if (source === "mcp") {
-            // MCP job went silent past 6h without completing.
+          } else if (isAgentJob) {
+            // Agent/MCP job went silent past 6h without completing.
             resolved = "monitoring_lost";
           } else if (pid == null || createTime == null) {
             // Cannot confirm the process at all.
@@ -676,11 +677,12 @@ function localJobs() {
         reason: j.reason || "",
       });
 
-      // Visibility: auto-show jobrun/mcp/manual sources, plus legacy local_jobs list.
+      // Visibility: auto-show jobrun, manual, mcp, any agent_reported job (cursor/claude/antigravity/etc.), plus legacy local_jobs list.
       const show =
         resolvedJob.source === "jobrun" ||
         resolvedJob.source === "mcp" ||
         resolvedJob.source === "manual" ||
+        resolvedJob.agent_reported === true ||
         (Array.isArray(settings.local_jobs) && settings.local_jobs.includes(j.name));
       if (show) out.push(resolvedJob);
     }
@@ -1415,10 +1417,11 @@ function tick() {
   const list = sortJobsByPriority([...jobs, ...localJobs()].map(view));
   const agentTasks = checkAgentTasks(now());
   const ALERTABLE_PREV = [...ACTIVE, "needs_input", "monitoring_lost"];
+  const NOTIFY_END = [...DONE, "interrupted"];
   list.forEach((j) => {
     const key = j.job_id || j.name;
     const original = jobs.find((x) => (x.job_id || x.name) === key);
-    if (DONE.includes(j.status) && ALERTABLE_PREV.includes(seen[key]) && (!original || original.last_alerted !== j.status)) {
+    if (NOTIFY_END.includes(j.status) && ALERTABLE_PREV.includes(seen[key]) && (!original || original.last_alerted !== j.status)) {
       alertDone(j);
       if (original) original.last_alerted = j.status;
     }
