@@ -1,0 +1,95 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <style>
+      html, body {
+        margin: 0; padding: 0;
+        background: transparent;
+        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+        overflow: hidden;
+      }
+      #root {
+        position: relative;
+        width: 300px; height: 64px;
+        pointer-events: none;
+      }
+      .bubble {
+        position: absolute;
+        left: 14px; top: 8px;
+        width: 272px; height: 48px;
+        background: #10141f;
+        border: 1px solid #3c4156;
+        border-radius: 14px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+        display: flex; align-items: center; gap: 10px;
+        padding: 8px 12px;
+        pointer-events: none;
+      }
+      .bubble.below { top: auto; bottom: 8px; }
+      .dot {
+        width: 10px; height: 10px;
+        background: #22d3ee; border-radius: 50%;
+        box-shadow: 0 0 10px #22d3ee;
+        animation: pulse 1.2s ease-in-out infinite;
+      }
+      .text {
+        font-size: 13px; color: #e7ebf3; font-weight: 500;
+        letter-spacing: 0.2px;
+      }
+      .tail {
+        position: absolute; left: 66px; width: 0; height: 0;
+        border-left: 8px solid transparent;
+        border-right: 8px solid transparent;
+        border-top: 10px solid #10141f;
+        top: 48px;
+      }
+      .bubble.below .tail {
+        top: auto; bottom: 48px;
+        border-top: none;
+        border-bottom: 10px solid #10141f;
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 0.6; transform: scale(1); }
+        50% { opacity: 1; transform: scale(1.15); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div id="bubble" class="bubble">
+        <div class="dot"></div>
+        <div class="text" id="text">New task found! Working on it...</div>
+      </div>
+      <div id="tail" class="tail"></div>
+    </div>
+    <script>
+      const { contextBridge, ipcRenderer } = require("electron");
+      contextBridge.exposeInMainWorld("tray", {
+        onBubble: (fn) => ipcRenderer.on("bubble", (e, d) => fn(d)),
+      });
+
+      const root = document.getElementById("root");
+      const bubble = document.getElementById("bubble");
+      const tail = document.getElementById("tail");
+      const textEl = document.getElementById("text");
+
+      window.tray.onBubble((d) => {
+        const d2 = d || {};
+        textEl.textContent = d2.text || "New task found! Working on it...";
+        if (d2.below) {
+          bubble.classList.add("below");
+          tail.classList.add("below");
+        } else {
+          bubble.classList.remove("below");
+          tail.classList.remove("below");
+        }
+        root.style.display = "block";
+      });
+    </script>
+  </body>
+</html>

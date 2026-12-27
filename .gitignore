@@ -1,0 +1,28 @@
+# Secrets & local runtime state (NEVER commit!)
+config.json
+pending.json
+status.json
+dot.json
+secrets.json
+*.bak
+*.log
+*.tmp
+*.pid
+
+# Runtime folders
+agents/
+jobs/
+starts/
+old/
+__pycache__/
+*.pyc
+
+# Dependencies & build output
+node_modules/
+dist/
+.cloudflare/
+.wrangler/
+
+# OS files
+.DS_Store
+Thumbs.db

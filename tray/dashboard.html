@@ -1,0 +1,1876 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>Timer Tray</title>
+    <style>
+      :root {
+        --bg: #000000;
+        --panel: #0a0a0c;
+        --card: #1c1c1e;
+        --card-2: #141416;
+        --border: rgba(255, 255, 255, 0.10);
+        --border-hi: rgba(255, 255, 255, 0.18);
+        --text: #f5f5f7;
+        --muted: #98989d;
+        --accent: #60a5fa;
+        --primary: #3b82f6;
+        --primary-hi: #2563eb;
+        --green: #22c55e;
+        --amber: #f59e0b;
+        --yellow: #facc15;
+        --red: #ef4444;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; height: 100%; overflow: hidden;
+        background: var(--bg); color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      #app { display: flex; height: 100vh; }
+
+      /* Sidebar */
+      #sidebar {
+        width: 218px; background: var(--panel); border-right: 1px solid var(--border);
+        display: flex; flex-direction: column; flex-shrink: 0;
+      }
+      #brand {
+        height: 62px; display: flex; align-items: center; gap: 11px;
+        padding: 0 18px; border-bottom: 1px solid var(--border);
+      }
+      .brand-dot {
+        width: 11px; height: 11px; border-radius: 50%; background: var(--primary);
+        box-shadow: 0 0 12px rgba(59, 130, 246, 0.72);
+      }
+      .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
+      .brand-sub { font-size: 11px; color: var(--muted); }
+      nav { flex: 1; padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; }
+      .nav-item {
+        display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+        border-radius: 10px; color: #aeaeb2; font-size: 13.5px; font-weight: 500;
+        cursor: pointer; user-select: none; transition: background 0.14s, color 0.14s;
+      }
+      .nav-item:hover { background: #1c1c1e; color: #fff; }
+      .nav-item.active { background: rgba(59, 130, 246, 0.2); color: #60a5fa; font-weight: 600; }
+      .nav-item .badge-cnt {
+        margin-left: auto; font-size: 10.5px; font-weight: 700; padding: 1px 7px;
+        border-radius: 10px; background: rgba(239, 68, 68, 0.2); color: #fca5a5;
+        border: 1px solid rgba(239, 68, 68, 0.4); display: none;
+      }
+      .nav-item .badge-cnt.show { display: inline-block; }
+      .nav-foot {
+        padding: 13px 16px; border-top: 1px solid var(--border);
+        font-size: 11px; color: var(--muted); line-height: 1.5;
+      }
+
+      /* Main area */
+      #main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+      #topbar {
+        height: 62px; padding: 0 24px; border-bottom: 1px solid var(--border);
+        display: flex; align-items: center; justify-content: space-between; background: var(--bg);
+      }
+      #htitle { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+      #hchips { display: flex; align-items: center; gap: 8px; }
+      .chip {
+        display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+        border-radius: 999px; font-size: 11.5px; font-weight: 600; border: 1px solid;
+      }
+      .chip.ok { background: rgba(34, 197, 94, 0.14); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
+      .chip.warn { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border-color: rgba(245, 158, 11, 0.38); }
+      .chip.bad { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border-color: rgba(239, 68, 68, 0.38); }
+      .chip.idle { background: #1c1c1e; color: #d1d1d6; border-color: var(--border-hi); }
+
+      #content { flex: 1; overflow-y: auto; padding: 22px 24px 32px; }
+      #content::-webkit-scrollbar { width: 7px; }
+      #content::-webkit-scrollbar-thumb { background: #2c2c2e; border-radius: 4px; }
+      .panel { display: none; max-width: 860px; }
+      .panel.active { display: block; }
+
+      .card {
+        background: var(--card); border: 1px solid var(--border);
+        border-radius: 18px; padding: 18px; margin-bottom: 16px;
+      }
+      .card-hdr {
+        display: flex; align-items: center; justify-content: space-between;
+        margin-bottom: 14px; gap: 10px;
+      }
+      .card-title { font-size: 14px; font-weight: 700; color: #f1f5f9; }
+      .card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+      .two-col { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+      @media (max-width: 820px) { .two-col { grid-template-columns: 1fr; } }
+
+      .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .spread { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+      .spread:last-child { border-bottom: 0; padding-bottom: 0; }
+      .spread:first-of-type { padding-top: 2px; }
+      .s-lbl { font-size: 13px; font-weight: 500; color: #eef2fa; }
+      .s-desc { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+      .muted { color: var(--muted); font-size: 12px; }
+      .mono { font-family: Consolas, "Cascadia Mono", monospace; }
+
+      /* Buttons */
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        padding: 7px 13px; border-radius: 10px; border: 1px solid var(--border-hi);
+        background: #2c2c2e; color: var(--text); font-size: 12.5px; font-weight: 500;
+        cursor: pointer; transition: background 0.14s, border-color 0.14s;
+      }
+      .btn:hover { background: #3a3a3c; border-color: rgba(255, 255, 255, 0.28); }
+      .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+      .btn.primary:hover { background: var(--primary-hi); }
+      .btn.success { background: #15803d; border-color: #16a34a; color: #fff; }
+      .btn.success:hover { background: #166534; }
+      .btn.danger { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+      .btn.danger:hover { background: rgba(239, 68, 68, 0.28); color: #fff; }
+      .btn.small { padding: 5px 10px; font-size: 11.5px; border-radius: 7px; }
+      .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+      /* Inputs */
+      .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+      .field label { font-size: 12px; font-weight: 600; color: #b6c0d6; }
+      input[type="text"], input[type="password"], input[type="number"], select, textarea {
+        width: 100%; padding: 8px 11px; border: 1px solid var(--border-hi); border-radius: 8px;
+        background: var(--card-2); color: var(--text); font-size: 13px; outline: none;
+        font-family: inherit;
+      }
+      input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56,189,248,0.16); }
+      .input-group { display: flex; gap: 6px; align-items: stretch; }
+      .input-group input { flex: 1; }
+      .num-box { width: 92px !important; text-align: right; font-variant-numeric: tabular-nums; }
+      .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .form-grid .full { grid-column: 1 / -1; }
+
+      /* Toggle switch */
+      .switch { position: relative; display: inline-block; width: 42px; height: 23px; flex-shrink: 0; }
+      .switch input { opacity: 0; width: 0; height: 0; }
+      .slider { position: absolute; inset: 0; background: #3a3a3c; border-radius: 99px; cursor: pointer; transition: 0.16s; }
+      .slider:before { content: ""; position: absolute; width: 17px; height: 17px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: 0.16s; }
+      .switch input:checked + .slider { background: var(--green); }
+      .switch input:checked + .slider:before { transform: translateX(19px); }
+
+      /* Jobs */
+      .job-row {
+        display: flex; align-items: center; gap: 13px; padding: 12px 14px;
+        background: var(--card-2); border: 1px solid var(--border); border-radius: 13px;
+        margin-bottom: 9px;
+      }
+      .job-row:last-child { margin-bottom: 0; }
+      .status-pill {
+        min-width: 72px; text-align: center; font-size: 10px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.35px; padding: 3px 8px;
+        border-radius: 99px; border: 1px solid;
+      }
+      .status-pill.running { background: rgba(59,130,246,0.18); color: #93c5fd; border-color: rgba(59,130,246,0.45); }
+      .status-pill.waiting { background: rgba(245,158,11,0.18); color: #fcd34d; border-color: rgba(245,158,11,0.45); }
+      .status-pill.queued { background: rgba(250,204,21,0.16); color: #fde047; border-color: rgba(250,204,21,0.45); }
+      .status-pill.needs_input { background: rgba(245,158,11,0.18); color: #fcd34d; border-color: rgba(245,158,11,0.45); }
+      .status-pill.finished { background: rgba(34,197,94,0.16); color: #86efac; border-color: rgba(34,197,94,0.42); }
+      .status-pill.failed, .status-pill.cancelled { background: rgba(239,68,68,0.16); color: #fca5a5; border-color: rgba(239,68,68,0.42); }
+      .status-pill.interrupted, .status-pill.monitoring_lost, .status-pill.unknown { background: #2c2c2e; color: #aeaeb2; border-color: rgba(255,255,255,0.14); }
+      .job-info { flex: 1; min-width: 0; }
+      .job-name { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .job-meta { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+      .job-times { text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+      .job-clock { font-size: 13.5px; font-weight: 600; }
+      .job-ksecs { font-size: 11px; color: var(--accent); margin-top: 2px; }
+
+      /* Pending alerts */
+      .alert-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 10px 12px; background: rgba(245,158,11,0.08);
+        border: 1px solid rgba(245,158,11,0.3); border-radius: 9px; margin-bottom: 8px;
+      }
+      .steps-list { margin: 0; padding-left: 18px; color: #cbd5e1; font-size: 12.5px; line-height: 1.75; }
+      .steps-list strong { color: #fff; }
+      .link-box {
+        padding: 9px 11px; background: var(--card-2); border: 1px solid var(--border);
+        border-radius: 8px; font-size: 11.5px; color: #93c5fd; word-break: break-all;
+        margin: 8px 0 10px;
+      }
+
+      /* MCP list */
+      .mcp-row {
+        display: flex; align-items: center; gap: 10px; padding: 11px 13px;
+        background: var(--card-2); border: 1px solid var(--border); border-radius: 9px; margin-bottom: 8px;
+      }
+      .mcp-name { font-weight: 600; font-size: 13px; min-width: 120px; }
+      .mcp-type { font-size: 10.5px; padding: 2px 7px; border-radius: 99px; background: #2c2c2e; color: #aeaeb2; border: 1px solid var(--border-hi); }
+      .mcp-spec { flex: 1; font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      /* Integrations */
+      .int-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 12px; }
+      .int-card {
+        background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+        padding: 13px 14px; display: flex; flex-direction: column; gap: 7px; min-width: 0;
+      }
+      .int-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .int-name { font-size: 13.5px; font-weight: 700; color: #f1f5f9; }
+      .int-method { font-size: 11px; color: var(--muted); word-break: break-word; }
+      .int-track { font-size: 11.5px; color: #cbd5e1; }
+      .int-status { font-size: 11.5px; font-weight: 600; }
+      .int-status.not_installed { color: #94a3b8; }
+      .int-status.not_connected { color: #cbd5e1; }
+      .int-status.waiting { color: #7dd3fc; }
+      .int-status.working { color: #86efac; }
+      .int-status.unsupported { color: #fca5a5; font-weight: 500; line-height: 1.45; }
+      .int-note { font-size: 11px; color: var(--muted); line-height: 1.4; }
+      .int-warn { font-size: 11px; color: #fca5a5; line-height: 1.4; }
+      .int-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 4px; }
+      .int-search { margin-bottom: 14px; }
+
+      /* Confirm modal */
+      .modal-backdrop {
+        position: fixed; inset: 0; z-index: 120; background: rgba(4, 7, 14, 0.68);
+        display: none; align-items: center; justify-content: center;
+      }
+      .modal-backdrop.show { display: flex; }
+      .modal {
+        width: min(570px, 92vw); max-height: 86vh; overflow-y: auto;
+        background: #1c1c1e; border: 1px solid var(--border-hi); border-radius: 18px;
+        padding: 18px 20px; box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+      }
+      .modal .file-box {
+        padding: 10px 12px; background: var(--card-2); border: 1px solid var(--border-hi);
+        border-radius: 8px; font-size: 12px; color: #93c5fd; word-break: break-all; margin: 10px 0;
+      }
+      .modal .steps-list { margin: 8px 0 0; font-size: 12px; word-break: break-word; }
+      .modal .modal-err {
+        margin-top: 10px; padding: 9px 11px; border-radius: 8px; font-size: 12px;
+        background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca;
+      }
+      .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+      /* Mood pills */
+      .mood-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+
+      /* Toast */
+      #toast {
+        position: fixed; right: 20px; bottom: 20px; z-index: 99;
+        padding: 10px 15px; border-radius: 10px; font-size: 12.5px; font-weight: 500;
+        background: #1c1c1e; border: 1px solid var(--border-hi); color: #f5f5f7;
+        box-shadow: 0 12px 30px rgba(0,0,0,0.62); display: none;
+      }
+      #toast.show { display: block; }
+      #toast.ok { border-color: rgba(34,197,94,0.5); color: #bbf7d0; }
+      #toast.err { border-color: rgba(239,68,68,0.55); color: #fecaca; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar">
+        <div id="brand">
+          <div class="brand-dot"></div>
+          <div>
+            <div class="brand-name">Timer Tray</div>
+            <div class="brand-sub">Personal &middot; Local-first</div>
+          </div>
+        </div>
+        <nav>
+          <div class="nav-item active" data-tab="jobs">Jobs &amp; Overview</div>
+          <div class="nav-item" data-tab="ntfy">Phone Alerts<span class="badge-cnt" id="ntfyBadge">0</span></div>
+          <div class="nav-item" data-tab="mcp">Connections &amp; MCP</div>
+          <div class="nav-item" data-tab="integrations">Integrations</div>
+          <div class="nav-item" data-tab="settings">Settings</div>
+        </nav>
+        <div class="nav-foot" id="navFoot">Ready</div>
+      </aside>
+
+      <main id="main">
+        <header id="topbar">
+          <div id="htitle">Jobs &amp; Overview</div>
+          <div id="hchips">
+            <span class="chip idle" id="chipAuto">Auto-discover</span>
+            <span class="chip idle" id="chipNtfy">ntfy</span>
+          </div>
+        </header>
+
+        <div id="content">
+          <!-- TAB 1: JOBS -->
+          <section class="panel active" id="panel-jobs">
+            <div class="card">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">Tracked Jobs</div>
+                  <div class="card-sub">Live timings for cloud notebooks, local ML models, builds, workflows &amp; agent tasks</div>
+                </div>
+                <div class="row">
+                  <button class="btn primary small" id="btnRefreshJobs">Refresh All</button>
+                  <button class="btn small" id="btnAddJob">+ Add Job</button>
+                </div>
+              </div>
+              <div id="jobsList"><div class="muted">Loading&hellip;</div></div>
+            </div>
+
+            <div class="card" id="agentTasksCard" style="display:none;">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">Agent Tasks</div>
+                  <div class="card-sub">From AI tool hooks &mdash; shown after running <span id="agentMinLabel">2</span> min; time comes from <code>hook.py</code></div>
+                </div>
+              </div>
+              <div id="agentTasksList" style="max-height:220px; overflow-y:auto;"></div>
+            </div>
+
+            <div class="card" id="jobFormCard" style="display:none;">
+              <div class="card-hdr">
+                <div class="card-title" id="jobFormTitle">Add Job</div>
+                <button class="btn small" id="btnCancelJob">Cancel</button>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label>Job name</label>
+                  <input type="text" id="jobName" placeholder="e.g. Training Run v2" />
+                </div>
+                <div class="field">
+                  <label>Type</label>
+                  <select id="jobType">
+                    <option value="kaggle">Kaggle Notebook</option>
+                    <option value="github">GitHub Actions</option>
+                    <option value="http">HTTP Status Endpoint</option>
+                    <option value="command">Local Command</option>
+                  </select>
+                </div>
+                <div class="field full" id="fKernel">
+                  <label>Kernel slug (owner/notebook)</label>
+                  <input type="text" id="jobKernel" placeholder="your-username/my-notebook" />
+                </div>
+                <div class="field" id="fRepo" style="display:none;">
+                  <label>Repository (owner/repo)</label>
+                  <input type="text" id="jobRepo" placeholder="owner/repo" />
+                </div>
+                <div class="field" id="fWorkflow" style="display:none;">
+                  <label>Workflow file (optional)</label>
+                  <input type="text" id="jobWorkflow" placeholder="ci.yml" />
+                </div>
+                <div class="field full" id="fRunId" style="display:none;">
+                  <label>Exact run_id (optional)</label>
+                  <input type="number" id="jobRunId" placeholder="Leave blank to track latest run" />
+                </div>
+                <div class="field full" id="fUrl" style="display:none;">
+                  <label>Status URL</label>
+                  <input type="text" id="jobUrl" placeholder="https://example.com/status.json" />
+                </div>
+                <div class="field" id="fHttpField" style="display:none;">
+                  <label>Status JSON key</label>
+                  <input type="text" id="jobHttpField" placeholder="status" />
+                </div>
+                <div class="field" id="fHttpTokenEnv" style="display:none;">
+                  <label>Bearer token env var (optional)</label>
+                  <input type="text" id="jobHttpTokenEnv" placeholder="API_TOKEN" />
+                </div>
+                <div class="field" id="fHttpMap" style="display:none;">
+                  <label>Status map (JSON, optional)</label>
+                  <textarea id="jobHttpMap" rows="3" placeholder='{"success":"finished","error":"failed"}'>{"success":"finished","error":"failed"}</textarea>
+                </div>
+                <div class="field" id="fProgressField" style="display:none;">
+                  <label>Progress field (JSON dot path, optional)</label>
+                  <input type="text" id="jobProgressField" placeholder="progress" />
+                  <div class="muted" style="font-size:10.5px;">0–100 numeric value extracted from the JSON response.</div>
+                </div>
+                <div class="field" id="fMessageField" style="display:none;">
+                  <label>Message field (JSON dot path, optional)</label>
+                  <input type="text" id="jobMessageField" placeholder="message" />
+                  <div class="muted" style="font-size:10.5px;">Human-readable status message from the JSON response.</div>
+                </div>
+                <div class="field full" id="fCommand" style="display:none;">
+                  <label>Command</label>
+                  <input type="text" id="jobCommand" placeholder="python check_status.py" />
+                </div>
+                <div class="field">
+                  <label>Expected duration (minutes, optional)</label>
+                  <input type="number" id="jobExpected" min="1" placeholder="30" />
+                </div>
+              </div>
+              <div class="row" style="margin-top:6px;">
+                <button class="btn primary" id="btnSaveJob">Save Job</button>
+                <span class="muted" id="jobErr" style="color:#fca5a5;"></span>
+              </div>
+            </div>
+
+            <div class="card" id="localConnectCard">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">Local Tasks, ML Models &amp; Desktop Apps</div>
+                  <div class="card-sub">Detect running models/scripts (Ollama, PyTorch, ComfyUI, Whisper, builds, ffmpeg) or paste a setup prompt into any AI/desktop app</div>
+                </div>
+                <div class="row">
+                  <button class="btn small primary" id="btnScanLocal" type="button">Scan Local Tasks</button>
+                  <button class="btn small" id="btnCopyJobrun" type="button">Copy jobrun.py Cmd</button>
+                  <button class="btn small" id="btnCopyAgentPrompt" type="button">Copy Connect Prompt</button>
+                </div>
+              </div>
+              <div class="muted" id="localScanStatus" style="margin-bottom:8px;">Read-only scan using <code>local_detect.py</code> (secrets masked automatically).</div>
+              <div id="localScanList"></div>
+            </div>
+          </section>
+
+          <!-- TAB 2: PHONE ALERTS (Telegram + optional legacy ntfy) -->
+          <section class="panel" id="panel-ntfy">
+            <div class="card" style="margin-bottom:14px;">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">Telegram Alerts <span class="chip ok" style="margin-left:6px;font-size:10px;vertical-align:middle;">Recommended</span></div>
+                  <div class="card-sub">Instant native push notifications to your phone — <strong>no ntfy app required</strong></div>
+                </div>
+                <span class="chip idle" id="tgStatusBadge">Not set</span>
+              </div>
+              <div class="spread" style="margin-bottom:10px;">
+                <div>
+                  <div class="s-lbl">Enable Telegram alerts from this PC</div>
+                    <div class="s-desc">Sends alerts for all long-running tasks (cloud jobs, local models, builds, AI agents) directly via Telegram Bot API</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="tgEnabled" /><span class="slider"></span></label>
+              </div>
+              <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;">
+                <div style="flex:1;min-width:260px;">
+                  <div class="form-grid">
+                    <div class="field full">
+                      <label>Telegram Bot Token <span class="muted">(stored locally in config.json, masked — never shown after save)</span></label>
+                      <div class="input-group">
+                        <input type="password" id="tgToken" class="mono" placeholder="123456:ABC-DEF... (from @BotFather)" autocomplete="off" />
+                        <button class="btn small" id="btnRevealTgToken" type="button">Show</button>
+                      </div>
+                    </div>
+                    <div class="field full">
+                      <label>Telegram Chat ID <span class="muted">(numeric ID — already pre-filled if linked via Cloudflare)</span></label>
+                      <div class="input-group">
+                        <input type="text" id="tgChatId" class="mono" placeholder="e.g. 123456789" autocomplete="off" />
+                        <button class="btn small" id="btnDetectTgChat" type="button">Detect Chat ID</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="row" style="margin-top:6px;">
+                    <button class="btn primary" id="btnSaveTg">Save Telegram Settings</button>
+                    <button class="btn success" id="btnTestTg">Send Test Telegram</button>
+                    <button class="btn small" id="btnLoadTgQr" type="button">Refresh Bot QR</button>
+                    <button class="btn small" id="btnOpenTgBot" type="button" style="display:none;">Open Bot</button>
+                    <button class="btn small" id="btnClearTgToken" type="button">Clear Token</button>
+                  </div>
+                  <div class="muted" id="tgTestResult" style="margin-top:10px;"></div>
+                </div>
+                <div style="width:144px;text-align:center;">
+                  <div id="tgQrBox" style="width:144px;height:144px;border-radius:12px;background:#ffffff;display:flex;align-items:center;justify-content:center;padding:6px;box-sizing:border-box;border:1px solid #334155;">
+                    <span id="tgQrPlaceholder" style="color:#475569;font-size:11px;line-height:1.3;">Add Bot Token &amp; click<br/><strong>Show Bot QR</strong></span>
+                    <img id="tgQrImg" alt="Telegram bot QR code" style="display:none;width:100%;height:100%;image-rendering:pixelated;" />
+                  </div>
+                  <div class="muted" id="tgBotHandle" style="font-size:10.5px;margin-top:5px;">Scan to open bot</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="two-col" style="margin-bottom:14px;">
+              <div class="card" style="margin-bottom:0;">
+                <div class="card-hdr">
+                  <div>
+                    <div class="card-title">Discord Webhook</div>
+                    <div class="card-sub">Push rich embeds to your phone or desktop via Discord</div>
+                  </div>
+                  <span class="chip idle" id="discordStatusBadge">Off</span>
+                </div>
+                <div class="spread" style="margin-bottom:10px;">
+                  <div><div class="s-lbl">Enable Discord alerts</div><div class="s-desc">Create a Webhook in Discord Channel Settings &rarr; Integrations</div></div>
+                  <label class="switch"><input type="checkbox" id="discordEnabled" /><span class="slider"></span></label>
+                </div>
+                <div class="field">
+                  <label>Discord Webhook URL <span class="muted">(stored locally, masked)</span></label>
+                  <input type="password" id="discordUrl" class="mono" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" />
+                </div>
+                <div class="row">
+                  <button class="btn primary small" id="btnSaveDiscord" type="button">Save Discord</button>
+                  <button class="btn success small" id="btnTestDiscord" type="button">Send Test</button>
+                  <button class="btn small" id="btnClearDiscord" type="button">Clear</button>
+                </div>
+                <div class="muted" id="discordTestResult" style="margin-top:8px;"></div>
+              </div>
+
+              <div class="card" style="margin-bottom:0;">
+                <div class="card-hdr">
+                  <div>
+                    <div class="card-title">Generic Webhook</div>
+                    <div class="card-sub">Slack, Gotify, Pushover relay, Home Assistant, n8n, or custom app</div>
+                  </div>
+                  <span class="chip idle" id="webhookStatusBadge">Off</span>
+                </div>
+                <div class="spread" style="margin-bottom:10px;">
+                  <div><div class="s-lbl">Enable Webhook alerts</div><div class="s-desc">Sends JSON POST: <code>{ title, message, text, timestamp }</code></div></div>
+                  <label class="switch"><input type="checkbox" id="webhookEnabled" /><span class="slider"></span></label>
+                </div>
+                <div class="field">
+                  <label>Webhook URL <span class="muted">(stored locally, masked)</span></label>
+                  <input type="password" id="webhookUrl" class="mono" placeholder="https://hooks.example.com/..." autocomplete="off" />
+                </div>
+                <div class="row">
+                  <button class="btn primary small" id="btnSaveWebhook" type="button">Save Webhook</button>
+                  <button class="btn success small" id="btnTestWebhook" type="button">Send Test</button>
+                  <button class="btn small" id="btnClearWebhook" type="button">Clear</button>
+                </div>
+                <div class="muted" id="webhookTestResult" style="margin-top:8px;"></div>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="card">
+                <div class="card-hdr">
+                  <div>
+                    <div class="card-title">ntfy Connection <span class="muted" style="font-size:11px;font-weight:400;">(Legacy / Optional)</span></div>
+                    <div class="card-sub">Only needed if you keep the ntfy app installed</div>
+                  </div>
+                  <span class="chip idle" id="ntfyStatusBadge">Checking</span>
+                </div>
+                <div class="spread" style="margin-bottom:10px;">
+                  <div>
+                    <div class="s-lbl">Enable ntfy alerts</div>
+                    <div class="s-desc">Turn off if you deleted the ntfy app and use Telegram instead</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="ntfyEnabled" /><span class="slider"></span></label>
+                </div>
+
+                <div class="field">
+                  <label>Private Topic ID <span class="muted">(keep secret — anyone with it can read/send alerts)</span></label>
+                  <div class="input-group">
+                    <input type="password" id="ntfyTopic" class="mono" placeholder="jobs-..." autocomplete="off" />
+                    <button class="btn small" id="btnRevealTopic" type="button">Show</button>
+                    <button class="btn small" id="btnCopyTopic" type="button">Copy</button>
+                    <button class="btn small" id="btnGenTopic" type="button" title="Generate a fresh random private topic">New</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>ntfy Server URL</label>
+                  <div class="input-group">
+                    <input type="text" id="ntfyServer" value="https://ntfy.sh" placeholder="https://ntfy.sh" />
+                    <button class="btn small" id="btnUseAltServer" type="button" title="Switch input to working public server https://ntfy.adminforge.de">Use ntfy.adminforge.de</button>
+                  </div>
+                </div>
+
+                <div class="form-grid">
+                  <div class="field">
+                    <label>Repeat interval (sec)</label>
+                    <input type="number" id="ntfyRepeatSec" min="10" max="3600" value="120" />
+                  </div>
+                  <div class="field">
+                    <label>Max repeats until Seen</label>
+                    <input type="number" id="ntfyRepeatMax" min="1" max="20" value="5" />
+                  </div>
+                </div>
+
+                <div class="row" style="margin-top:4px;">
+                  <button class="btn primary" id="btnSaveNtfy">Save Phone Settings</button>
+                  <button class="btn success" id="btnSendTestNtfy">Send Test Alert</button>
+                  <button class="btn" id="btnVerifyNtfy">Verify Server</button>
+                </div>
+                <div class="muted" id="ntfyTestResult" style="margin-top:10px;"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-hdr">
+                  <div>
+                    <div class="card-title">Connect Your Phone (Scan QR)</div>
+                    <div class="card-sub">Generated 100% offline — your private topic never leaves this PC</div>
+                  </div>
+                  <div class="row" style="gap:4px;">
+                    <button class="btn small primary" id="btnQrApp" type="button">ntfy:// App</button>
+                    <button class="btn small" id="btnQrWeb" type="button">https:// Web</button>
+                  </div>
+                </div>
+                <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+                  <div id="ntfyQrBox" style="width:148px;height:148px;min-width:148px;border-radius:12px;background:#ffffff;display:flex;align-items:center;justify-content:center;padding:6px;box-sizing:border-box;border:1px solid #334155;">
+                    <span class="muted" id="ntfyQrPlaceholder" style="color:#475569;font-size:11px;text-align:center;">Add a topic to generate QR</span>
+                    <img id="ntfyQrImg" alt="ntfy subscribe QR code" style="display:none;width:100%;height:100%;image-rendering:pixelated;" />
+                  </div>
+                  <ol class="steps-list" style="flex:1;min-width:170px;margin:0;padding-left:18px;">
+                    <li>Install <strong>ntfy</strong> from Play Store / F-Droid / App Store.</li>
+                    <li>Scan the QR <em>or</em> tap <strong>+</strong> &rarr; toggle <strong>Use another server</strong> &rarr; <span class="mono" style="color:#7dd3fc;">https://ntfy.adminforge.de</span> + paste Topic ID.</li>
+                    <li>Set <strong>ntfy &rarr; Battery &rarr; Unrestricted</strong> so alerts arrive with screen off.</li>
+                  </ol>
+                </div>
+                <div class="link-box mono" id="ntfySubUrl">Configure a topic to generate subscribe URL</div>
+                <div class="row">
+                  <button class="btn small" id="btnCopySubUrl">Copy Subscribe Link</button>
+                  <button class="btn small" id="btnOpenNtfyApp">Open in ntfy</button>
+                </div>
+                <div class="muted" style="margin-top:10px;">
+                  Checkpoint (M1.1): <span class="mono" id="ntfyCheckpoint">&mdash;</span> &middot;
+                  Default retention: 12h.
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">Pending Unacknowledged Alerts</div>
+                  <div class="card-sub">Tap <strong>Seen</strong> on your phone or acknowledge individually here</div>
+                </div>
+                <button class="btn small" id="btnAckAll">Ack All</button>
+              </div>
+              <div id="pendingAlertsList"><div class="muted">No pending alerts — all caught up.</div></div>
+            </div>
+          </section>
+
+          <!-- TAB 3: CONNECTIONS & MCP -->
+          <section class="panel" id="panel-mcp">
+            <div class="card">
+              <div class="card-title" style="margin-bottom:12px;">Connected Services</div>
+              <div class="spread">
+                <div><div class="s-lbl">Cloud Notebooks (Kaggle CLI)</div><div class="s-desc">Optional provider &mdash; monitors cloud runs &amp; auto-discovers active jobs</div></div>
+                <div class="row"><span class="chip idle" id="resKaggle">Untested</span><button class="btn small" id="btnTestKaggle">Test</button></div>
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">GitHub CLI (<span class="mono">gh</span>)</div><div class="s-desc">Tracks GitHub Actions workflows &amp; exact run IDs</div></div>
+                <div class="row"><span class="chip idle" id="resGithub">Untested</span><button class="btn small" id="btnTestGithub">Test</button></div>
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">Phone Alerts (<span class="mono">ntfy</span> server)</div><div class="s-desc">Optional legacy server health check (Telegram/Discord/Webhook have own Test buttons)</div></div>
+                <div class="row"><span class="chip idle" id="resNtfy">Untested</span><button class="btn small" id="btnTestNtfySvc">Test</button></div>
+              </div>
+            </div>
+
+          </section>
+
+          <!-- TAB 4: INTEGRATIONS -->
+          <section class="panel" id="panel-integrations">
+            <div class="card">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">Integrations</div>
+                  <div class="card-sub">Connect shows the exact file before anything changes. Disconnect removes only the entries Timer Tray added.</div>
+                </div>
+              </div>
+              <input type="text" class="int-search" id="intSearch" placeholder="Search apps..." autocomplete="off" />
+              <div id="intGrid" class="int-grid"><div class="muted">Loading...</div></div>
+            </div>
+
+            <div class="card" id="customCard">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">Custom</div>
+                  <div class="card-sub">MCP, status URL, command, <code>jobrun.py</code> — manual setup. Stored in <code>config.json</code> under <code>mcp_servers</code> (env values masked).</div>
+                </div>
+                <button class="btn primary small" id="btnAddMcp">+ Add MCP</button>
+              </div>
+              <div id="mcpList"><div class="muted">No MCP servers configured.</div></div>
+              <div id="mcpForm" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+                <div class="form-grid">
+                  <div class="field"><label>Name</label><input type="text" id="mcName" placeholder="my-mcp" /></div>
+                  <div class="field"><label>Type</label><select id="mcType"><option value="local">local</option><option value="remote">remote</option></select></div>
+                  <div class="field full" id="mcCmdWrap"><label>Command</label><input type="text" id="mcCmd" placeholder="python" /></div>
+                  <div class="field full" id="mcArgsWrap"><label>Args (space-separated)</label><input type="text" id="mcArgs" placeholder="server.py" /></div>
+                  <div class="field full" id="mcUrlWrap" style="display:none;"><label>URL</label><input type="text" id="mcUrl" placeholder="https://example.com/mcp" /></div>
+                  <div class="field full"><label>Env vars (KEY=value, one per line)</label><textarea id="mcEnv" rows="3" class="mono"></textarea></div>
+                </div>
+                <div class="row">
+                  <label class="switch"><input type="checkbox" id="mcEnabled" checked /><span class="slider"></span></label>
+                  <span class="muted">Enabled</span>
+                  <button class="btn primary small" id="btnSaveMcp" style="margin-left:auto;">Save MCP</button>
+                  <button class="btn small" id="btnCancelMcp">Cancel</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 5: SETTINGS -->
+          <section class="panel" id="panel-settings">
+            <div class="card">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">General &amp; Startup</div>
+                  <div class="card-sub">Single-click Settings hub — no more cramped popover menu</div>
+                </div>
+                <button class="btn primary small" id="btnSaveSettings">Save Settings</button>
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">Start with Windows</div><div class="s-desc">Optional &mdash; leave OFF to auto-launch only during long Antigravity tasks</div></div>
+                <label class="switch"><input type="checkbox" id="setAutostart" /><span class="slider"></span></label>
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">Mascot icon size (<span id="setMascotSizeVal">60</span>px)</div><div class="s-desc">You can also scroll the mouse wheel over the mascot</div></div>
+                <input type="range" id="setMascotSize" min="40" max="160" step="4" style="width:160px; accent-color:#3b82f6;" />
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">Auto-discover cloud notebook runs</div><div class="s-desc">Automatically detects new queued/running Kaggle runs in the background</div></div>
+                <label class="switch"><input type="checkbox" id="setAutoDiscover" checked /><span class="slider"></span></label>
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">Auto-discover interval (sec)</div><div class="s-desc">Minimum 20 seconds</div></div>
+                <input type="number" id="setAutoDiscoverSeconds" class="num-box" min="20" max="3600" value="30" />
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">Poll interval (sec)</div><div class="s-desc">Minimum 30 seconds</div></div>
+                <input type="number" id="setPollSeconds" class="num-box" min="30" max="3600" value="60" />
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">Clock sync offset (sec)</div><div class="s-desc">Fine-tune live timer against any remote provider timer (e.g. -1.0)</div></div>
+                <input type="number" id="setSyncOffset" class="num-box" step="0.1" value="0" />
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">Minimum task time (minutes)</div><div class="s-desc">Long-task threshold for showing AI/agent tasks and auto-launching Timer Tray</div></div>
+                <input type="number" id="setMinMinutes" class="num-box" min="0" step="0.5" value="2" />
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">Local process scan grace (sec)</div><div class="s-desc">Ignore processes younger than this when scanning local ML models &amp; builds</div></div>
+                <input type="number" id="setLocalGrace" class="num-box" min="10" max="3600" value="90" />
+              </div>
+              <div class="spread">
+                <div><div class="s-lbl">Include failure reason in alerts</div><div class="s-desc">Appends short error snippet on failed runs</div></div>
+                <label class="switch"><input type="checkbox" id="setSendReason" /><span class="slider"></span></label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title" style="margin-bottom:10px;">Mascot Mood Preview</div>
+              <div class="mood-grid">
+                <button class="btn small" data-mood="normal">Normal</button>
+                <button class="btn small" data-mood="working">Working (Laptop)</button>
+                <button class="btn small" data-mood="tinkering">Tinkering (&#10035;)</button>
+                <button class="btn small" data-mood="reading">Reading Logs</button>
+                <button class="btn small" data-mood="thinking">Thinking</button>
+                <button class="btn small" data-mood="coffee">Drinking Coffee</button>
+                <button class="btn small" data-mood="running">Running</button>
+                <button class="btn small" data-mood="cycling">Cycling</button>
+                <button class="btn small" data-mood="jogging">Jogging</button>
+                <button class="btn small" data-mood="searching">Searching (Lens)</button>
+                <button class="btn small" data-mood="digging">Digging</button>
+                <button class="btn small" data-mood="waiting">Waiting (Queued)</button>
+                <button class="btn small" data-mood="celebrating">Celebrating</button>
+                <button class="btn small" data-mood="failed">Failed (Alert)</button>
+                <button class="btn small" data-mood="smiling">Smiling</button>
+                <button class="btn small" data-mood="blushing">Blushing</button>
+                <button class="btn small" data-mood="waking">Waking</button>
+                <button class="btn small" data-mood="sleeping">Sleeping</button>
+                <button class="btn primary small" data-mood="excited">Excited (New Task)</button>
+                <button class="btn small" data-mood="">Auto (Logical Loop)</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <div>
+                  <div class="card-title">Advanced</div>
+                  <div class="card-sub">Edit local configuration file directly</div>
+                </div>
+                <button class="btn small" id="btnOpenConfig">Open config.json</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div id="toast"></div>
+
+    <div class="modal-backdrop" id="intModal">
+      <div class="modal">
+        <div class="card-title" id="intModalTitle">Connect</div>
+        <div class="muted" id="intModalLead" style="margin-top:6px;"></div>
+        <div class="file-box mono" id="intModalFile"></div>
+        <ul class="steps-list" id="intModalSteps"></ul>
+        <div class="modal-err" id="intModalErr" style="display:none;"></div>
+        <div class="modal-actions">
+          <button class="btn small" id="intModalCancel">Cancel</button>
+          <button class="btn primary small" id="intModalOk">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+      let state = { jobs: [], jobs_config: [], mcp_servers: [], settings: {}, alerts: [], notifier_state: null, integrations_status: null, agent_tasks: [] };
+      let editingJobOrig = "";
+      let editingMcpOrig = null;
+      let settingsDirty = false;
+      let ntfyDirty = false;
+      let toastTimer = null;
+      let ntfyQrMode = "app"; // "app" (ntfy://) | "web" (https://)
+      let ntfyLastQrText = "";
+      let ntfyHealth = { state: "idle", label: "" };
+
+      const TAB_TITLES = {
+        jobs: "Jobs & Overview",
+        ntfy: "Phone Alerts",
+        mcp: "Connections & MCP",
+        integrations: "Integrations",
+        settings: "Settings",
+      };
+
+      function toast(msg, kind = "ok") {
+        const el = $("#toast");
+        el.textContent = msg;
+        el.className = "show " + kind;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.className = ""; }, 2800);
+      }
+
+      function selectTab(tab) {
+        if (!TAB_TITLES[tab]) tab = "jobs";
+        $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.tab === tab));
+        $$(".panel").forEach((p) => p.classList.toggle("active", p.id === "panel-" + tab));
+        $("#htitle").textContent = TAB_TITLES[tab];
+        if (tab === "integrations") refreshIntegrations();
+      }
+      $$(".nav-item").forEach((n) => n.onclick = () => selectTab(n.dataset.tab));
+
+      function setChip(el, cls, text) {
+        el.className = "chip " + cls;
+        el.textContent = text;
+      }
+
+      function updateNtfySubUrl() {
+        const { qrText } = buildNtfyLinks();
+        const box = $("#ntfySubUrl");
+        if (box) box.textContent = qrText || "Configure a topic to generate subscribe URL";
+        refreshNtfyQr();
+      }
+
+      function statusRank(st) {
+        const order = {
+          "waiting": 0, "needs_input": 1, "failed": 2, "running": 3, "queued": 4,
+          "interrupted": 4, "monitoring_lost": 5, "unknown": 6,
+          "finished": 7, "cancelled": 8,
+        };
+        return order[st] || 99;
+      }
+      function renderJobs() {
+        const list = $("#jobsList");
+        let jobs = (state.jobs || []).slice();
+        // Priority sort: needs_input → failed → active important → active → interrupted/monitoring_lost/unknown → finished/cancelled
+        jobs.sort((a, b) => {
+          const ra = statusRank(a.status || "unknown");
+          const rb = statusRank(b.status || "unknown");
+          if (ra !== rb) return ra - rb;
+          // Important jobs first within the same status tier
+          const ia = a.important || false;
+          const ib = b.important || false;
+          if (ia && !ib) return -1;
+          if (!ia && ib) return 1;
+          return 0;
+        });
+        if (!jobs.length) {
+          list.innerHTML = '<div class="muted">No jobs tracked yet. Click + Add Job or enable Auto-discover.</div>';
+          return;
+        }
+        list.replaceChildren(...jobs.map((j) => {
+          const row = document.createElement("div");
+          row.className = "job-row";
+          const st = j.status || "unknown";
+          const validPills = ["running","queued","finished","failed","cancelled","needs_input","waiting","interrupted","monitoring_lost"];
+          const pill = document.createElement("div");
+          pill.className = "status-pill " + (validPills.includes(st) ? st : "unknown");
+          pill.textContent = st;
+          const info = document.createElement("div");
+          info.className = "job-info";
+          const nm = document.createElement("div");
+          nm.className = "job-name"; nm.textContent = j.name;
+          const mt = document.createElement("div");
+          mt.className = "job-meta";
+          const metaParts = [j.type, j.kind];
+          if (j.agent_reported) metaParts.push("agent-reported");
+          if (j.user_managed) metaParts.push("user-managed");
+          if (j.approx) metaParts.push("approx");
+          if (j.latest) metaParts.push("latest");
+          if (j.problem) metaParts.push("!" + j.problem);
+          mt.textContent = metaParts.filter(Boolean).join(" · ");
+          info.append(nm, mt);
+          const times = document.createElement("div");
+          times.className = "job-times";
+          const clk = document.createElement("div");
+          clk.className = "job-clock";
+          if (j.started_at) { clk.dataset.start = String(j.started_at); }
+          clk.dataset.end = j.ended_at != null ? String(j.ended_at) : "";
+          clk.dataset.offset = String(Number(j.offset_seconds || 0));
+          clk.textContent = (j.elapsed || "--:--:--").replace(/^~/, "");
+          times.append(clk);
+          if (j.kaggle_secs_str) {
+            const ks = document.createElement("div");
+            ks.className = "job-ksecs"; ks.textContent = j.kaggle_secs_str;
+            times.append(ks);
+          }
+          if (j.progress != null) {
+            const prog = document.createElement("div");
+            prog.className = "job-ksecs";
+            prog.textContent = "progress: " + j.progress + "%";
+            prog.style.color = "#86efac";
+            times.append(prog);
+          }
+          const acts = document.createElement("div");
+          acts.className = "row";
+          if (j.url) {
+            const ob = document.createElement("button");
+            ob.className = "btn small"; ob.textContent = "Open";
+            ob.onclick = () => window.tray.dash("open", { url: j.url });
+            acts.append(ob);
+          }
+          const cfgMatch = (state.jobs_config || []).find((c) => c.name === j.name);
+          if (cfgMatch) {
+            const eb = document.createElement("button");
+            eb.className = "btn small"; eb.textContent = "Edit";
+            eb.onclick = () => openJobForm(cfgMatch);
+            const db = document.createElement("button");
+            db.className = "btn small danger"; db.textContent = "Remove";
+            db.onclick = () => {
+              window.tray.dash("job-remove", { name: j.name }).then((r) => {
+                toast(r.ok ? "Removed " + j.name : (r.error || "Failed"), r.ok ? "ok" : "err");
+              });
+            };
+            acts.append(eb, db);
+          }
+          row.append(pill, info, times, acts);
+          return row;
+        }));
+      }
+
+      let agentRenderSig = "";
+      function fmtElapsed(secs) {
+        const s = Math.max(0, Math.floor(Number(secs) || 0));
+        return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
+      }
+      function updateAllClocks() {
+        document.querySelectorAll("[data-agent-clock]").forEach((el) => {
+          const start = Number(el.dataset.start);
+          const end = el.dataset.end === "" ? null : Number(el.dataset.end);
+          const elapsed = end != null
+            ? Math.floor(end - start)
+            : Math.floor(Date.now() / 1000 - start);
+          el.textContent = fmtElapsed(Math.max(0, elapsed));
+        });
+        document.querySelectorAll("[data-job-clock]").forEach((el) => {
+          const start = Number(el.dataset.start);
+          if (!start) return;
+          const end = el.dataset.end === "" ? null : Number(el.dataset.end);
+          const offset = Number(el.dataset.offset || 0);
+          const nowSec = Math.floor(Date.now() / 1000);
+          const elapsed = end != null
+            ? Math.floor(end - start + offset)
+            : Math.floor(nowSec - start + offset);
+          el.textContent = fmtElapsed(Math.max(0, elapsed));
+        });
+      }
+      setInterval(updateAllClocks, 200);
+
+      function renderAgentTasks() {
+        const card = $("#agentTasksCard");
+        const list = $("#agentTasksList");
+        if (!card || !list) return;
+        const tasks = (state.agent_tasks || []).slice();
+        if (!tasks.length) {
+          card.style.display = "none";
+          agentRenderSig = "";
+          return;
+        }
+        card.style.display = "block";
+        if ($("#agentMinLabel")) {
+          const mm = state.settings && state.settings.min_minutes != null ? state.settings.min_minutes : 2;
+          $("#agentMinLabel").textContent = String(mm);
+        }
+        const sig = JSON.stringify(tasks.map((t) => [t.key, t.status, t.started_at, t.ended_at, t.name, t.app_label]));
+        if (sig === agentRenderSig) return;
+        agentRenderSig = sig;
+        list.replaceChildren(...tasks.map((t) => {
+          const row = document.createElement("div");
+          row.className = "job-row";
+          const pill = document.createElement("div");
+          const valid = ["running", "finished", "failed", "cancelled", "unknown", "waiting"];
+          pill.className = "status-pill " + (valid.includes(t.status) ? t.status : "unknown");
+          pill.textContent = t.status;
+          const info = document.createElement("div");
+          info.className = "job-info";
+          const nm = document.createElement("div");
+          nm.className = "job-name"; nm.textContent = t.name;
+          const mt = document.createElement("div");
+          mt.className = "job-meta"; mt.textContent = (t.app_label || t.app) + " \u00b7 hook task";
+          info.append(nm, mt);
+          const times = document.createElement("div");
+          times.className = "job-times";
+          const clk = document.createElement("div");
+          clk.className = "job-clock";
+          clk.dataset.agentClock = "1";
+          clk.dataset.start = String(t.started_at);
+          clk.dataset.end = t.ended_at != null ? String(t.ended_at) : "";
+          times.append(clk);
+          row.append(pill, info, times);
+          return row;
+        }));
+        updateAllClocks();
+      }
+
+      function renderAlerts() {
+        const alerts = state.alerts || [];
+        const badge = $("#ntfyBadge");
+        badge.textContent = String(alerts.length);
+        badge.classList.toggle("show", alerts.length > 0);
+        const box = $("#pendingAlertsList");
+        if (!alerts.length) {
+          box.innerHTML = '<div class="muted">No pending alerts — all caught up.</div>';
+          return;
+        }
+        box.replaceChildren(...alerts.map((a) => {
+          const r = document.createElement("div");
+          r.className = "alert-row";
+          const txt = document.createElement("div");
+          const dtStr = a.created_at ? new Date(a.created_at).toLocaleTimeString() : "";
+          txt.innerHTML = "";
+          const b = document.createElement("div");
+          b.style.fontWeight = "600"; b.textContent = a.title;
+          const m = document.createElement("div");
+          m.className = "muted"; m.textContent = `Sent ${a.sent}× ${dtStr ? "· " + dtStr : ""}`;
+          txt.append(b, m);
+          const btn = document.createElement("button");
+          btn.className = "btn small success"; btn.textContent = "Seen";
+          btn.onclick = () => window.tray.dash("seen", { id: a.id }).then(() => toast("Alert acknowledged"));
+          r.append(txt, btn);
+          return r;
+        }));
+        const ns = state.notifier_state;
+        if (ns && ns.ackSince) {
+          const d = new Date(ns.ackSince * 1000);
+          $("#ntfyCheckpoint").textContent = `${d.toLocaleTimeString()} (${ns.ackSince})`;
+        }
+      }
+
+      function renderMcp() {
+        const list = $("#mcpList");
+        const srvs = state.mcp_servers || [];
+        if (!srvs.length) {
+          list.innerHTML = '<div class="muted">No MCP servers configured.</div>';
+          return;
+        }
+        list.replaceChildren(...srvs.map((srv) => {
+          const row = document.createElement("div");
+          row.className = "mcp-row";
+          const nm = document.createElement("div"); nm.className = "mcp-name"; nm.textContent = srv.name;
+          const tp = document.createElement("div"); tp.className = "mcp-type"; tp.textContent = srv.type || "local";
+          const sp = document.createElement("div"); sp.className = "mcp-spec mono";
+          sp.textContent = srv.type === "remote" ? (srv.url || "") : [srv.command, ...(srv.args || [])].join(" ");
+          const eb = document.createElement("button"); eb.className = "btn small"; eb.textContent = "Edit";
+          eb.onclick = () => openMcpForm(srv);
+          const db = document.createElement("button"); db.className = "btn small danger"; db.textContent = "Delete";
+          db.onclick = () => {
+            const next = srvs.filter((x) => x.name !== srv.name);
+            window.tray.dash("mcp-save", { servers: next }).then((r) => {
+              if (r.ok) { state.mcp_servers = r.mcp_servers; renderMcp(); toast("MCP server removed"); }
+              else toast(r.error || "Failed", "err");
+            });
+          };
+          row.append(nm, tp, sp, eb, db);
+          return row;
+        }));
+      }
+
+      let intRenderSig = "";
+      let intModalState = null;
+
+      function refreshIntegrations() {
+        window.tray.dash("integrations-status").then((r) => {
+          if (r && r.ok) {
+            state.integrations_status = r;
+            renderIntegrations();
+          }
+        }).catch(() => {});
+      }
+
+      function renderIntegrations() {
+        const grid = $("#intGrid");
+        if (!grid) return;
+        const data = state.integrations_status;
+        if (!data || !Array.isArray(data.cards)) return;
+        const q = (($("#intSearch") && $("#intSearch").value) || "").trim().toLowerCase();
+        const sig = JSON.stringify(data) + "|" + q;
+        if (sig === intRenderSig) return;
+        intRenderSig = sig;
+        const cards = data.cards.filter((c) => {
+          if (!q) return true;
+          return [c.name, c.method, c.tracking, c.status_label, c.note].some((v) => String(v || "").toLowerCase().includes(q));
+        });
+        if (!cards.length) {
+          const empty = document.createElement("div");
+          empty.className = "muted";
+          empty.textContent = "No matching apps.";
+          grid.replaceChildren(empty);
+          return;
+        }
+        grid.replaceChildren(...cards.map((c) => {
+          const card = document.createElement("div");
+          card.className = "int-card";
+          const head = document.createElement("div");
+          head.className = "int-head";
+          const nm = document.createElement("div");
+          nm.className = "int-name";
+          nm.textContent = c.name;
+          head.append(nm);
+          const method = document.createElement("div");
+          method.className = "int-method";
+          method.textContent = c.method;
+          const track = document.createElement("div");
+          track.className = "int-track";
+          track.textContent = "Tracks: " + c.tracking;
+          const status = document.createElement("div");
+          status.className = "int-status " + (c.status || "");
+          status.textContent = c.status_label || c.status || "";
+          card.append(head, method, track, status);
+          if (c.warning) {
+            const w = document.createElement("div");
+            w.className = "int-warn";
+            w.textContent = c.warning;
+            card.append(w);
+          }
+          if (c.note) {
+            const nt = document.createElement("div");
+            nt.className = "int-note";
+            nt.textContent = c.note;
+            card.append(nt);
+          }
+          const actions = document.createElement("div");
+          actions.className = "int-actions";
+          if (c.action === "manual") {
+            const mb = document.createElement("button");
+            mb.className = "btn small";
+            mb.textContent = "Manual setup";
+            mb.onclick = () => {
+              const cc = document.getElementById("customCard");
+              if (cc) cc.scrollIntoView({ behavior: "smooth", block: "start" });
+              const add = $("#btnAddMcp");
+              if (add) add.focus();
+            };
+            actions.append(mb);
+          }
+          if ((c.kind === "hook" || c.kind === "desktop") && c.can_connect) {
+            const cb = document.createElement("button");
+            cb.className = "btn primary small";
+            cb.textContent = "Connect";
+            if (c.status === "not_installed") {
+              cb.disabled = true;
+              cb.title = "Not installed on this computer";
+            }
+            cb.onclick = () => openIntModal("connect", c.id);
+            actions.append(cb);
+          }
+          if ((c.kind === "hook" || c.kind === "desktop") && c.can_disconnect) {
+            const db = document.createElement("button");
+            db.className = "btn small danger";
+            db.textContent = "Disconnect";
+            db.onclick = () => openIntModal("disconnect", c.id);
+            actions.append(db);
+          }
+          if (actions.childNodes.length) card.append(actions);
+          return card;
+        }));
+      }
+
+      function closeIntModal() {
+        $("#intModal").classList.remove("show");
+        intModalState = null;
+      }
+
+      function openIntModal(action, id) {
+        window.tray.dash("integration-plan", { id, action }).then((r) => {
+          if (!r || !r.ok) { toast((r && r.error) || "Could not prepare change", "err"); return; }
+          intModalState = { action, id };
+          $("#intModalTitle").textContent = (action === "connect" ? "Connect " : "Disconnect ") + r.name;
+          $("#intModalLead").textContent = action === "connect"
+            ? "This will change exactly this file:"
+            : "This will remove only the entries Timer Tray added, in this file:";
+          $("#intModalFile").textContent = r.file + (r.exists ? "" : "  (new file)");
+          const steps = Array.isArray(r.changes) ? r.changes.slice() : [];
+          if (r.exists) steps.push("Backup: " + (r.backup || r.file + ".bak") + " (kept from before the first change)");
+          if (!r.exists && action === "connect") steps.push("New file will be created; no backup needed");
+          const ul = $("#intModalSteps");
+          ul.replaceChildren(...steps.map((t) => {
+            const li = document.createElement("li");
+            li.textContent = t;
+            return li;
+          }));
+          const errEl = $("#intModalErr");
+          if (r.parse_error) {
+            errEl.style.display = "block";
+            errEl.textContent = r.parse_error;
+          } else {
+            errEl.style.display = "none";
+            errEl.textContent = "";
+          }
+          $("#intModalOk").disabled = !!r.parse_error;
+          $("#intModalOk").textContent = action === "connect" ? "Connect" : "Disconnect";
+          $("#intModal").classList.add("show");
+        }).catch((e) => toast(String((e && e.message) || e), "err"));
+      }
+
+      $("#intSearch").addEventListener("input", renderIntegrations);
+      $("#intModalCancel").onclick = closeIntModal;
+      $("#intModal").onclick = (e) => { if (e.target === $("#intModal")) closeIntModal(); };
+      $("#intModalOk").onclick = () => {
+        if (!intModalState) return;
+        const action = intModalState.action;
+        const id = intModalState.id;
+        const method = action === "connect" ? "integration-connect" : "integration-disconnect";
+        $("#intModalOk").disabled = true;
+        window.tray.dash(method, { id, confirm: true }).then((r) => {
+          if (!r || !r.ok) {
+            toast((r && r.error) || "Failed", "err");
+            $("#intModalOk").disabled = false;
+            return;
+          }
+          closeIntModal();
+          toast(action === "connect" ? "Connected" : "Disconnected");
+          refreshIntegrations();
+        }).catch((e) => {
+          $("#intModalOk").disabled = false;
+          toast(String((e && e.message) || e), "err");
+        });
+      };
+
+      function renderAll() {
+        const s = state.settings || {};
+        const autoOn = s.auto_discover !== false;
+        setChip($("#chipAuto"), autoOn ? "ok" : "idle", autoOn ? `Auto: ${s.auto_discover_seconds || 30}s` : "Auto: off");
+        const hasTopic = !!(s.ntfy_topic && String(s.ntfy_topic).trim());
+        const tgReady = !!(s.telegram_enabled && s.telegram_bot_token_set && s.telegram_chat_id);
+        const discordReady = !!(s.discord_enabled && s.discord_webhook_set);
+        const webhookReady = !!(s.webhook_enabled && s.webhook_url_set);
+        const ntfyOn = s.ntfy_enabled !== false;
+        if (tgReady) {
+          if (typeof tgHealth !== "undefined" && tgHealth.state !== "idle") {
+            setChip($("#chipNtfy"), tgHealth.state === "ok" ? "ok" : "bad", tgHealth.state === "ok" ? "Telegram: ok" : "Telegram: error");
+            setChip($("#tgStatusBadge"), tgHealth.state === "ok" ? "ok" : "bad", tgHealth.label);
+          } else {
+            setChip($("#chipNtfy"), "ok", "Telegram: ready");
+            setChip($("#tgStatusBadge"), "ok", "Configured");
+          }
+        } else if (discordReady) {
+          setChip($("#chipNtfy"), "ok", "Discord: ready");
+          setChip($("#tgStatusBadge"), "warn", s.telegram_bot_token_set ? "Needs Chat ID" : "Not set");
+        } else if (webhookReady) {
+          setChip($("#chipNtfy"), "ok", "Webhook: ready");
+          setChip($("#tgStatusBadge"), "warn", s.telegram_bot_token_set ? "Needs Chat ID" : "Not set");
+        } else if (ntfyOn && ntfyHealth.state !== "idle") {
+          setChip($("#chipNtfy"), ntfyHealth.state === "ok" ? "ok" : "bad", ntfyHealth.state === "ok" ? "ntfy: ok" : "ntfy: error");
+          setChip($("#tgStatusBadge"), "warn", s.telegram_bot_token_set ? "Needs Chat ID" : "Not set");
+        } else if (ntfyOn && hasTopic) {
+          setChip($("#chipNtfy"), "ok", "ntfy: ready");
+          setChip($("#tgStatusBadge"), "warn", s.telegram_bot_token_set ? "Needs Chat ID" : "Not set");
+        } else {
+          setChip($("#chipNtfy"), "warn", "Alerts: setup");
+          setChip($("#tgStatusBadge"), "warn", s.telegram_bot_token_set ? "Needs Chat ID" : "Not set");
+        }
+        setChip($("#discordStatusBadge"), discordReady ? "ok" : (s.discord_webhook_set ? "idle" : "idle"), discordReady ? "Active" : (s.discord_webhook_set ? "Saved (off)" : "Off"));
+        setChip($("#webhookStatusBadge"), webhookReady ? "ok" : (s.webhook_url_set ? "idle" : "idle"), webhookReady ? "Active" : (s.webhook_url_set ? "Saved (off)" : "Off"));
+        setChip($("#ntfyStatusBadge"), !ntfyOn ? "idle" : (ntfyHealth.state === "ok" ? "ok" : ntfyHealth.state === "bad" ? "bad" : (hasTopic ? "ok" : "warn")), !ntfyOn ? "Disabled" : (ntfyHealth.state !== "idle" ? ntfyHealth.label : (hasTopic ? "Unverified" : "Not configured")));
+        if (typeof tgDirty !== "undefined" && !tgDirty) {
+          const activeEl = document.activeElement;
+          if (activeEl !== $("#tgEnabled")) $("#tgEnabled").checked = s.telegram_enabled !== false && (!!s.telegram_bot_token_set || !!s.telegram_chat_id);
+          if (activeEl !== $("#tgChatId")) $("#tgChatId").value = s.telegram_chat_id || "";
+          if (s.telegram_bot_token_set && !$("#tgToken").value) {
+            $("#tgToken").placeholder = "•••••••• (saved — leave blank to keep)";
+          } else if (!s.telegram_bot_token_set) {
+            $("#tgToken").placeholder = "123456:ABC-DEF... (from @BotFather)";
+          }
+        }
+        if (s.telegram_bot_token_set && !tgQrAutoLoaded && !tgQrLoading) {
+          loadTelegramQr(true);
+        } else if (!s.telegram_bot_token_set && !$("#tgToken").value && tgQrAutoLoaded) {
+          tgQrAutoLoaded = false;
+          tgBotUrl = "";
+          $("#tgQrImg").style.display = "none";
+          $("#tgQrPlaceholder").style.display = "block";
+          $("#tgQrPlaceholder").innerHTML = "Add Bot Token &amp; click<br/><strong>Refresh Bot QR</strong>";
+          $("#btnOpenTgBot").style.display = "none";
+        }
+        if (!discordDirty) {
+          if (document.activeElement !== $("#discordEnabled")) $("#discordEnabled").checked = !!s.discord_enabled;
+          $("#discordUrl").placeholder = s.discord_webhook_set ? "•••••••• (saved — leave blank to keep)" : "https://discord.com/api/webhooks/...";
+        }
+        if (!webhookDirty) {
+          if (document.activeElement !== $("#webhookEnabled")) $("#webhookEnabled").checked = !!s.webhook_enabled;
+          $("#webhookUrl").placeholder = s.webhook_url_set ? "•••••••• (saved — leave blank to keep)" : "https://hooks.example.com/...";
+        }
+        $("#navFoot").textContent = `${(state.jobs || []).length} jobs · Auto ${autoOn ? "ON" : "OFF"}`;
+
+        if (!settingsDirty) {
+          const ae = document.activeElement;
+          if (ae !== $("#setAutostart")) $("#setAutostart").checked = !!s.autostart;
+          if (ae !== $("#setMascotSize")) {
+            $("#setMascotSize").value = s.mascot_size || 60;
+            $("#setMascotSizeVal").textContent = String(s.mascot_size || 60);
+          }
+          if (ae !== $("#setAutoDiscover")) $("#setAutoDiscover").checked = autoOn;
+          if (ae !== $("#setAutoDiscoverSeconds")) $("#setAutoDiscoverSeconds").value = s.auto_discover_seconds || 30;
+          if (ae !== $("#setPollSeconds")) $("#setPollSeconds").value = s.poll_seconds || 60;
+          if (ae !== $("#setSyncOffset")) $("#setSyncOffset").value = Number(s.sync_offset_s || 0);
+          if (ae !== $("#setMinMinutes")) $("#setMinMinutes").value = s.min_minutes != null ? Number(s.min_minutes) : 2;
+          if (ae !== $("#setLocalGrace")) $("#setLocalGrace").value = s.local_detect_grace_seconds != null ? Number(s.local_detect_grace_seconds) : 90;
+          if (ae !== $("#setSendReason")) $("#setSendReason").checked = !!s.send_reason;
+        }
+        if (!ntfyDirty) {
+          const ae = document.activeElement;
+          if (ae !== $("#ntfyEnabled")) $("#ntfyEnabled").checked = s.ntfy_enabled !== false;
+          if (ae !== $("#ntfyTopic")) $("#ntfyTopic").value = s.ntfy_topic || "";
+          if (ae !== $("#ntfyServer")) $("#ntfyServer").value = s.ntfy_server || "https://ntfy.sh";
+          if (ae !== $("#ntfyRepeatSec")) $("#ntfyRepeatSec").value = s.repeat_seconds || 120;
+          if (ae !== $("#ntfyRepeatMax")) $("#ntfyRepeatMax").value = s.repeat_times || 5;
+          updateNtfySubUrl();
+        }
+        renderJobs();
+        renderAgentTasks();
+        renderAlerts();
+        renderMcp();
+        renderIntegrations();
+      }
+
+      // Jobs form
+      function syncJobFields() {
+        const t = $("#jobType").value;
+        $("#fKernel").style.display = t === "kaggle" ? "flex" : "none";
+        $("#fRepo").style.display = t === "github" ? "flex" : "none";
+        $("#fWorkflow").style.display = t === "github" ? "flex" : "none";
+        $("#fRunId").style.display = t === "github" ? "flex" : "none";
+        $("#fUrl").style.display = t === "http" ? "flex" : "none";
+        $("#fHttpField").style.display = t === "http" ? "flex" : "none";
+        $("#fHttpMap").style.display = t === "http" ? "flex" : "none";
+        $("#fHttpTokenEnv").style.display = t === "http" ? "flex" : "none";
+        $("#fProgressField").style.display = t === "http" ? "flex" : "none";
+        $("#fMessageField").style.display = t === "http" ? "flex" : "none";
+        $("#fCommand").style.display = t === "command" ? "flex" : "none";
+      }
+      function openJobForm(edit) {
+        editingJobOrig = edit ? edit.name : "";
+        $("#jobFormTitle").textContent = edit ? `Edit Job — ${edit.name}` : "Add Job";
+        $("#jobName").value = edit ? (edit.name || "") : "";
+        $("#jobType").value = edit ? (edit.type || "kaggle") : "kaggle";
+        $("#jobKernel").value = edit ? (edit.kernel || "") : "";
+        $("#jobRepo").value = edit ? (edit.repo || "") : "";
+        $("#jobWorkflow").value = edit ? (edit.workflow || "") : "";
+        $("#jobRunId").value = edit && edit.run_id ? String(edit.run_id) : "";
+        $("#jobUrl").value = edit ? (edit.url || "") : "";
+        $("#jobHttpField").value = edit ? (edit.field || "status") : "status";
+        $("#jobHttpMap").value = edit ? (edit.map ? JSON.stringify(edit.map, null, 2) : '{"success":"finished","error":"failed"}') : '{"success":"finished","error":"failed"}';
+        $("#jobHttpTokenEnv").value = edit ? (edit.token_env || "") : "";
+        $("#jobProgressField").value = edit ? (edit.progress_field || "") : "";
+        $("#jobMessageField").value = edit ? (edit.message_field || "") : "";
+        $("#jobCommand").value = edit && Array.isArray(edit.command) ? edit.command.join(" ") : (edit ? (edit.command || "") : "");
+        $("#jobExpected").value = edit && edit.expected_minutes ? String(edit.expected_minutes) : "";
+        $("#jobErr").textContent = "";
+        syncJobFields();
+        $("#jobFormCard").style.display = "block";
+      }
+      $("#jobType").onchange = syncJobFields;
+      $("#btnAddJob").onclick = () => openJobForm(null);
+      $("#btnCancelJob").onclick = () => { $("#jobFormCard").style.display = "none"; };
+      $("#btnRefreshJobs").onclick = () => window.tray.dash("refresh").then(() => toast("Refreshing all jobs…"));
+      $("#btnSaveJob").onclick = () => {
+        const t = $("#jobType").value;
+        const job = { name: $("#jobName").value.trim(), type: t };
+        if (t === "kaggle") job.kernel = $("#jobKernel").value.trim();
+        if (t === "github") {
+          job.repo = $("#jobRepo").value.trim();
+          if ($("#jobWorkflow").value.trim()) job.workflow = $("#jobWorkflow").value.trim();
+          if ($("#jobRunId").value.trim()) job.run_id = Number($("#jobRunId").value);
+        }
+        if (t === "http") {
+          job.url = $("#jobUrl").value.trim();
+          job.field = $("#jobHttpField").value.trim() || "status";
+          const mapTxt = $("#jobHttpMap").value.trim();
+          if (mapTxt) {
+            try { job.map = JSON.parse(mapTxt); } catch (e) { $("#jobErr").textContent = "Invalid status map JSON"; return; }
+          }
+          if ($("#jobHttpTokenEnv").value.trim()) job.token_env = $("#jobHttpTokenEnv").value.trim();
+          if ($("#jobProgressField").value.trim()) job.progress_field = $("#jobProgressField").value.trim();
+          if ($("#jobMessageField").value.trim()) job.message_field = $("#jobMessageField").value.trim();
+        }
+        if (t === "command") job.command = $("#jobCommand").value.trim().split(/\s+/).filter(Boolean);
+        if ($("#jobExpected").value.trim()) job.expected_minutes = Number($("#jobExpected").value);
+        window.tray.dash("job-save", { job, originalName: editingJobOrig }).then((r) => {
+          if (r.ok) { $("#jobFormCard").style.display = "none"; toast("Job saved"); }
+          else $("#jobErr").textContent = r.error || "Save failed";
+        });
+      };
+
+      // Telegram alerts controls
+      let tgDirty = false;
+      let tgHealth = { state: "idle", label: "" };
+      let tgQrAutoLoaded = false;
+      let tgQrLoading = false;
+      let tgBotUrl = "";
+      let discordDirty = false;
+      let webhookDirty = false;
+      ["#tgEnabled", "#tgToken", "#tgChatId"].forEach((s) => {
+        const el = $(s);
+        if (el) el.addEventListener("input", () => { tgDirty = true; tgHealth = { state: "idle", label: "" }; });
+        if (el) el.addEventListener("change", () => { tgDirty = true; tgHealth = { state: "idle", label: "" }; });
+      });
+      $("#btnRevealTgToken").onclick = () => {
+        const inp = $("#tgToken");
+        const isPw = inp.type === "password";
+        inp.type = isPw ? "text" : "password";
+        $("#btnRevealTgToken").textContent = isPw ? "Hide" : "Show";
+      };
+      async function loadTelegramQr(silent = false) {
+        if (tgQrLoading) return;
+        tgQrLoading = true;
+        const tok = $("#tgToken").value.trim();
+        if (!silent) $("#tgTestResult").textContent = "Looking up saved bot & generating offline QR…";
+        $("#tgQrPlaceholder").textContent = "Loading QR…";
+        try {
+          const r = await window.tray.dash("telegram-bot-info", { token: tok });
+          if (r && r.ok && r.dataUrl) {
+            tgQrAutoLoaded = true;
+            tgBotUrl = r.url || "";
+            $("#tgQrImg").src = r.dataUrl;
+            $("#tgQrImg").style.display = "block";
+            $("#tgQrPlaceholder").style.display = "none";
+            $("#tgBotHandle").textContent = r.username ? `@${r.username}` : (r.name || "Telegram Bot");
+            $("#btnOpenTgBot").style.display = tgBotUrl ? "inline-flex" : "none";
+            if (!silent) {
+              $("#tgTestResult").textContent = `QR ready for ${r.username ? "@" + r.username : r.name} — scan on your phone to open the bot & tap Start.`;
+              toast("Telegram QR ready!", "ok");
+            }
+          } else {
+            tgQrAutoLoaded = true;
+            $("#tgQrImg").style.display = "none";
+            $("#tgQrPlaceholder").style.display = "block";
+            $("#tgQrPlaceholder").textContent = (r && r.error) ? "QR unavailable" : "Add Bot Token";
+            $("#btnOpenTgBot").style.display = "none";
+            if (!silent) {
+              $("#tgTestResult").textContent = (r && r.error) || "Could not load bot QR";
+              toast((r && r.error) || "QR failed", "err");
+            }
+          }
+        } finally {
+          tgQrLoading = false;
+        }
+      }
+      $("#btnLoadTgQr").onclick = () => { tgQrAutoLoaded = false; loadTelegramQr(false); };
+      $("#btnOpenTgBot").onclick = () => { if (tgBotUrl) window.tray.dash("open", { url: tgBotUrl }); };
+
+      // Discord & Generic Webhook controls
+      ["#discordEnabled", "#discordUrl"].forEach((s) => {
+        const el = $(s);
+        if (el) { el.addEventListener("input", () => { discordDirty = true; }); el.addEventListener("change", () => { discordDirty = true; }); }
+      });
+      $("#btnSaveDiscord").onclick = () => {
+        const payload = { discord_enabled: $("#discordEnabled").checked };
+        const url = $("#discordUrl").value.trim();
+        if (url) payload.discord_webhook_url = url;
+        window.tray.dash("save-settings", payload).then((r) => {
+          if (r && r.ok) { discordDirty = false; $("#discordUrl").value = ""; toast("Discord settings saved", "ok"); }
+          else toast((r && r.error) || "Save failed", "err");
+        });
+      };
+      $("#btnTestDiscord").onclick = async () => {
+        $("#discordTestResult").textContent = "Sending test embed to Discord…";
+        const r = await window.tray.dash("test-discord", { url: $("#discordUrl").value.trim() });
+        $("#discordTestResult").textContent = r && r.ok ? "Delivered to Discord!" : ((r && r.error) || "Discord test failed");
+        toast(r && r.ok ? "Discord test sent!" : ((r && r.error) || "Failed"), r && r.ok ? "ok" : "err");
+      };
+      $("#btnClearDiscord").onclick = () => {
+        window.tray.dash("save-settings", { clear_discord_webhook: true, discord_enabled: false }).then(() => {
+          discordDirty = false; $("#discordUrl").value = ""; $("#discordEnabled").checked = false; $("#discordTestResult").textContent = "Cleared."; toast("Discord webhook cleared");
+        });
+      };
+
+      ["#webhookEnabled", "#webhookUrl"].forEach((s) => {
+        const el = $(s);
+        if (el) { el.addEventListener("input", () => { webhookDirty = true; }); el.addEventListener("change", () => { webhookDirty = true; }); }
+      });
+      $("#btnSaveWebhook").onclick = () => {
+        const payload = { webhook_enabled: $("#webhookEnabled").checked };
+        const url = $("#webhookUrl").value.trim();
+        if (url) payload.webhook_url = url;
+        window.tray.dash("save-settings", payload).then((r) => {
+          if (r && r.ok) { webhookDirty = false; $("#webhookUrl").value = ""; toast("Webhook settings saved", "ok"); }
+          else toast((r && r.error) || "Save failed", "err");
+        });
+      };
+      $("#btnTestWebhook").onclick = async () => {
+        $("#webhookTestResult").textContent = "Sending test JSON POST…";
+        const r = await window.tray.dash("test-webhook", { url: $("#webhookUrl").value.trim() });
+        $("#webhookTestResult").textContent = r && r.ok ? "Delivered to webhook!" : ((r && r.error) || "Webhook test failed");
+        toast(r && r.ok ? "Webhook test sent!" : ((r && r.error) || "Failed"), r && r.ok ? "ok" : "err");
+      };
+      $("#btnClearWebhook").onclick = () => {
+        window.tray.dash("save-settings", { clear_webhook_url: true, webhook_enabled: false }).then(() => {
+          webhookDirty = false; $("#webhookUrl").value = ""; $("#webhookEnabled").checked = false; $("#webhookTestResult").textContent = "Cleared."; toast("Webhook cleared");
+        });
+      };
+
+      // Local task scanner + copyable setup prompt
+      const CONNECT_PROMPT_TEXT = [
+        "Connect this task/desktop app to Timer Tray so it tracks long-running work (models, training, builds, scripts) and notifies my phone.",
+        "Use either:",
+        "1) Wrap the command: python %USERPROFILE%\\.kaggle_monitor\\jobrun.py \"Task Name\" -- <your command>",
+        "2) Or connect MCP stdio server: command=\"python\", args=[\"%USERPROFILE%\\.kaggle_monitor\\mcp_server.py\"] and call register_job / update_job / complete_job / fail_job.",
+        "See %USERPROFILE%\\.kaggle_monitor\\AGENT_INSTRUCTIONS.md for full details.",
+      ].join("\n");
+      $("#btnCopyJobrun").onclick = () => window.tray.dash("copy", { text: 'python %USERPROFILE%\\.kaggle_monitor\\jobrun.py "My Long Task" -- <command>' }).then(() => toast("jobrun.py command copied!"));
+      $("#btnCopyAgentPrompt").onclick = () => window.tray.dash("copy", { text: CONNECT_PROMPT_TEXT }).then(() => toast("Connect prompt copied!"));
+      $("#btnScanLocal").onclick = async () => {
+        const st = $("#localScanStatus");
+        const box = $("#localScanList");
+        st.textContent = "Scanning running local tasks, ML models & builds…";
+        const r = await window.tray.dash("scan-local");
+        if (!r || !r.ok) {
+          st.textContent = (r && r.error) || "Scan failed";
+          return;
+        }
+        const cands = r.candidates || [];
+        st.textContent = `Found ${cands.length} running candidate(s) older than ${r.grace_seconds || 90}s.`;
+        if (!cands.length) {
+          box.innerHTML = '<div class="muted">No long-running local tasks detected right now.</div>';
+          return;
+        }
+        box.replaceChildren(...cands.slice(0, 12).map((c) => {
+          const row = document.createElement("div");
+          row.className = "job-row";
+          const pill = document.createElement("div");
+          pill.className = "status-pill running";
+          pill.textContent = "PID " + c.pid;
+          const info = document.createElement("div");
+          info.className = "job-info";
+          const nm = document.createElement("div");
+          nm.className = "job-name";
+          nm.textContent = c.name;
+          const mt = document.createElement("div");
+          mt.className = "job-meta mono";
+          mt.textContent = c.cmdline_masked || "";
+          mt.title = c.cmdline_masked || "";
+          info.append(nm, mt);
+          const tm = document.createElement("div");
+          tm.className = "job-times";
+          const age = document.createElement("div");
+          age.className = "job-clock";
+          age.textContent = fmtElapsed(c.age_seconds || 0);
+          tm.append(age);
+          row.append(pill, info, tm);
+          return row;
+        }));
+      };
+      $("#btnDetectTgChat").onclick = async () => {
+        const tok = $("#tgToken").value.trim();
+        $("#tgTestResult").textContent = "Checking Telegram bot for recent /start message…";
+        const r = await window.tray.dash("telegram-detect-chat", { token: tok });
+        if (r && r.ok) {
+          $("#tgChatId").value = r.chatId;
+          tgDirty = true;
+          $("#tgTestResult").textContent = `Found chat ID ${r.chatId} (${r.label}) — click Save Telegram Settings!`;
+          toast("Detected Telegram Chat ID!", "ok");
+        } else {
+          $("#tgTestResult").textContent = (r && r.error) || "Could not detect Chat ID";
+          toast((r && r.error) || "Detect failed", "err");
+        }
+      };
+      $("#btnSaveTg").onclick = () => {
+        const payload = {
+          telegram_enabled: $("#tgEnabled").checked,
+          telegram_chat_id: $("#tgChatId").value.trim(),
+        };
+        const tok = $("#tgToken").value.trim();
+        if (tok) payload.telegram_bot_token = tok;
+        window.tray.dash("save-settings", payload).then((r) => {
+          if (r && r.ok) {
+            tgDirty = false;
+            $("#tgToken").value = "";
+            $("#tgToken").type = "password";
+            $("#btnRevealTgToken").textContent = "Show";
+            tgHealth = { state: "idle", label: "" };
+            $("#tgTestResult").textContent = "Saved! Click Send Test Telegram to verify delivery to your phone.";
+            toast("Telegram settings saved", "ok");
+          } else {
+            toast((r && r.error) || "Save failed", "err");
+          }
+        });
+      };
+      $("#btnClearTgToken").onclick = () => {
+        window.tray.dash("save-settings", { clear_telegram_token: true, telegram_enabled: false }).then((r) => {
+          if (r && r.ok) {
+            tgDirty = false;
+            $("#tgToken").value = "";
+            $("#tgEnabled").checked = false;
+            tgHealth = { state: "idle", label: "" };
+            $("#tgTestResult").textContent = "Telegram bot token cleared.";
+            toast("Telegram token cleared");
+          }
+        });
+      };
+      $("#btnTestTg").onclick = async () => {
+        const btn = $("#btnTestTg");
+        btn.disabled = true;
+        btn.textContent = "Sending…";
+        $("#tgTestResult").textContent = "Sending real test notification via Telegram Bot API…";
+        try {
+          const r = await window.tray.dash("test-telegram", {
+            token: $("#tgToken").value.trim(),
+            chat_id: $("#tgChatId").value.trim(),
+          });
+          if (r && r.ok) {
+            tgHealth = { state: "ok", label: "Telegram OK" };
+            setChip($("#tgStatusBadge"), "ok", "Telegram OK");
+            setChip($("#chipNtfy"), "ok", "Telegram: ok");
+            $("#tgTestResult").textContent = `Delivered to Telegram! (message_id=${r.messageId != null ? r.messageId : "ok"}) Check your phone.`;
+            toast("Telegram test sent!", "ok");
+          } else {
+            tgHealth = { state: "bad", label: "Send failed" };
+            setChip($("#tgStatusBadge"), "bad", "Send failed");
+            $("#tgTestResult").textContent = (r && r.error) || "Telegram test failed";
+            toast((r && r.error) || "Telegram test failed", "err");
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Send Test Telegram";
+        }
+      };
+
+      // Phone / ntfy controls
+      function buildNtfyLinks() {
+        const rawSrv = ($("#ntfyServer").value || "https://ntfy.sh").trim().replace(/\/+$/, "");
+        const topic = ($("#ntfyTopic").value || "").trim();
+        const host = rawSrv.replace(/^https?:\/\//i, "");
+        const webUrl = topic ? `${rawSrv}/${topic}` : "";
+        const appUrl = topic ? `ntfy://${host}/${topic}?display=Timer%20Tray` : "";
+        return { rawSrv, topic, webUrl, appUrl, qrText: ntfyQrMode === "app" ? appUrl : webUrl };
+      }
+
+      function refreshNtfyQr() {
+        const { qrText } = buildNtfyLinks();
+        const img = $("#ntfyQrImg");
+        const ph = $("#ntfyQrPlaceholder");
+        if (!qrText) {
+          ntfyLastQrText = "";
+          if (img) img.style.display = "none";
+          if (ph) { ph.style.display = "block"; ph.textContent = "Add a topic to generate QR"; }
+          return;
+        }
+        if (qrText === ntfyLastQrText) return;
+        ntfyLastQrText = qrText;
+        window.tray.dash("qr", { text: qrText }).then((r) => {
+          if (ntfyLastQrText !== qrText) return;
+          if (r && r.ok && r.dataUrl) {
+            img.src = r.dataUrl;
+            img.style.display = "block";
+            ph.style.display = "none";
+          } else {
+            img.style.display = "none";
+            ph.style.display = "block";
+            ph.textContent = (r && r.error) || "QR failed";
+          }
+        });
+      }
+
+      $("#btnQrApp").onclick = () => {
+        ntfyQrMode = "app";
+        $("#btnQrApp").classList.add("primary");
+        $("#btnQrWeb").classList.remove("primary");
+        updateNtfySubUrl();
+      };
+      $("#btnQrWeb").onclick = () => {
+        ntfyQrMode = "web";
+        $("#btnQrWeb").classList.add("primary");
+        $("#btnQrApp").classList.remove("primary");
+        updateNtfySubUrl();
+      };
+      $("#btnUseAltServer").onclick = () => {
+        $("#ntfyServer").value = "https://ntfy.adminforge.de";
+        ntfyDirty = true;
+        ntfyHealth = { state: "idle", label: "" };
+        updateNtfySubUrl();
+        toast("Server set to ntfy.adminforge.de — click Save Phone Settings & Verify Server");
+      };
+
+      ["#ntfyEnabled", "#ntfyTopic", "#ntfyServer", "#ntfyRepeatSec", "#ntfyRepeatMax"].forEach((s) => {
+        $(s).addEventListener("input", () => { ntfyDirty = true; ntfyHealth = { state: "idle", label: "" }; updateNtfySubUrl(); });
+        $(s).addEventListener("change", () => { ntfyDirty = true; ntfyHealth = { state: "idle", label: "" }; updateNtfySubUrl(); });
+      });
+      $("#btnRevealTopic").onclick = () => {
+        const inp = $("#ntfyTopic");
+        const isPw = inp.type === "password";
+        inp.type = isPw ? "text" : "password";
+        $("#btnRevealTopic").textContent = isPw ? "Hide" : "Show";
+      };
+      $("#btnCopyTopic").onclick = () => {
+        window.tray.dash("copy", { text: $("#ntfyTopic").value.trim() }).then(() => toast("Topic copied"));
+      };
+      $("#btnGenTopic").onclick = () => {
+        window.tray.dash("gen-topic").then((r) => {
+          if (r.ok) { $("#ntfyTopic").value = r.topic; $("#ntfyTopic").type = "text"; $("#btnRevealTopic").textContent = "Hide"; ntfyDirty = true; updateNtfySubUrl(); toast("New private topic generated — click Save!"); }
+        });
+      };
+      $("#btnCopySubUrl").onclick = () => {
+        const { webUrl, appUrl, qrText } = buildNtfyLinks();
+        if (!qrText) return toast("Configure a topic first", "err");
+        window.tray.dash("copy", { text: qrText }).then(() => toast(ntfyQrMode === "app" ? "ntfy:// link copied" : "https:// link copied"));
+      };
+      $("#btnOpenNtfyApp").onclick = () => {
+        const { webUrl } = buildNtfyLinks();
+        if (!webUrl) return toast("Configure a topic first", "err");
+        window.tray.dash("open", { url: webUrl });
+      };
+      $("#btnSaveNtfy").onclick = () => {
+        window.tray.dash("save-settings", {
+          ntfy_enabled: $("#ntfyEnabled").checked,
+          ntfy_topic: $("#ntfyTopic").value.trim(),
+          ntfy_server: $("#ntfyServer").value.trim() || "https://ntfy.sh",
+          repeat_seconds: Math.max(10, parseInt($("#ntfyRepeatSec").value, 10) || 120),
+          repeat_times: Math.max(1, parseInt($("#ntfyRepeatMax").value, 10) || 5),
+        }).then((r) => {
+          if (r.ok) { ntfyDirty = false; ntfyHealth = { state: "idle", label: "" }; updateNtfySubUrl(); toast("Phone alert settings saved"); }
+          else toast(r.error || "Save failed", "err");
+        });
+      };
+      $("#btnVerifyNtfy").onclick = async () => {
+        const server = $("#ntfyServer").value.trim() || "https://ntfy.sh";
+        const topic = $("#ntfyTopic").value.trim();
+        $("#ntfyTestResult").textContent = `Checking ${server}/v1/health…`;
+        setChip($("#ntfyStatusBadge"), "idle", "Checking…");
+        const r = await window.tray.dash("test", { service: "ntfy", server, topic });
+        ntfyHealth = { state: r.ok ? "ok" : "bad", label: r.ok ? "Server OK" : "Unreachable" };
+        setChip($("#ntfyStatusBadge"), r.ok ? "ok" : "bad", ntfyHealth.label);
+        setChip($("#chipNtfy"), r.ok ? "ok" : "bad", r.ok ? "ntfy: ok" : "ntfy: error");
+        $("#ntfyTestResult").textContent = r.detail || "";
+        toast(r.ok ? "ntfy server reachable!" : (r.detail || "Check failed"), r.ok ? "ok" : "err");
+      };
+      $("#btnSendTestNtfy").onclick = async () => {
+        if (ntfyDirty) {
+          toast("Save Phone Settings first so test uses your current topic/server", "err");
+          $("#ntfyTestResult").textContent = "Unsaved changes — click Save Phone Settings first, then Send Test Alert.";
+          return;
+        }
+        const btn = $("#btnSendTestNtfy");
+        btn.disabled = true;
+        btn.textContent = "Sending…";
+        $("#ntfyTestResult").textContent = "Sending test alert and waiting for server confirmation…";
+        try {
+          const r = await window.tray.dash("test-alert");
+          if (r && r.ok) {
+            ntfyHealth = { state: "ok", label: "Server OK" };
+            setChip($("#ntfyStatusBadge"), "ok", "Server OK");
+            $("#ntfyTestResult").textContent = "Delivered to server! Check your phone and tap Seen.";
+            toast("Test alert delivered to server!", "ok");
+          } else {
+            ntfyHealth = { state: "bad", label: "Send failed" };
+            setChip($("#ntfyStatusBadge"), "bad", "Send failed");
+            $("#ntfyTestResult").textContent = (r && r.error) || "Failed to send alert";
+            toast((r && r.error) || "Send failed", "err");
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Send Test Alert";
+        }
+      };
+      $("#btnAckAll").onclick = () => window.tray.dash("seen-all").then(() => toast("All pending alerts cleared"));
+
+      // Connections & MCP
+      async function runSvcTest(svc, chipId) {
+        const el = $(chipId); setChip(el, "idle", "Testing…");
+        const r = await window.tray.dash("test", { service: svc });
+        setChip(el, r.ok ? "ok" : "bad", r.ok ? "OK" : "Error");
+        toast(r.detail || (r.ok ? svc + " OK" : svc + " failed"), r.ok ? "ok" : "err");
+      }
+      $("#btnTestKaggle").onclick = () => runSvcTest("kaggle", "#resKaggle");
+      $("#btnTestGithub").onclick = () => runSvcTest("github", "#resGithub");
+      $("#btnTestNtfySvc").onclick = () => runSvcTest("ntfy", "#resNtfy");
+
+      function syncMcpFields() {
+        const rem = $("#mcType").value === "remote";
+        $("#mcCmdWrap").style.display = rem ? "none" : "flex";
+        $("#mcArgsWrap").style.display = rem ? "none" : "flex";
+        $("#mcUrlWrap").style.display = rem ? "flex" : "none";
+      }
+      function openMcpForm(srv) {
+        editingMcpOrig = srv ? srv.name : null;
+        $("#mcName").value = srv ? srv.name : "";
+        $("#mcType").value = srv ? (srv.type || "local") : "local";
+        $("#mcCmd").value = srv ? (srv.command || "") : "";
+        $("#mcArgs").value = srv && Array.isArray(srv.args) ? srv.args.join(" ") : "";
+        $("#mcUrl").value = srv ? (srv.url || "") : "";
+        $("#mcEnv").value = srv && srv.env ? Object.entries(srv.env).map(([k, v]) => `${k}=${v}`).join("\n") : "";
+        $("#mcEnabled").checked = srv ? srv.enabled !== false : true;
+        syncMcpFields();
+        $("#mcpForm").style.display = "block";
+      }
+      $("#mcType").onchange = syncMcpFields;
+      $("#btnAddMcp").onclick = () => openMcpForm(null);
+      $("#btnCancelMcp").onclick = () => { $("#mcpForm").style.display = "none"; };
+      $("#btnSaveMcp").onclick = () => {
+        const name = $("#mcName").value.trim();
+        if (!name) return toast("MCP name required", "err");
+        const type = $("#mcType").value;
+        const env = {};
+        ($("#mcEnv").value || "").split(/\r?\n/).forEach((l) => {
+          const m = l.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+          if (m) env[m[1]] = m[2];
+        });
+        const entry = { name, type, enabled: $("#mcEnabled").checked, env };
+        if (type === "local") { entry.command = $("#mcCmd").value.trim(); entry.args = ($("#mcArgs").value || "").split(/\s+/).filter(Boolean); }
+        else entry.url = $("#mcUrl").value.trim();
+        const srvs = [...(state.mcp_servers || [])];
+        const idx = editingMcpOrig ? srvs.findIndex((x) => x.name === editingMcpOrig) : -1;
+        if (idx >= 0) srvs[idx] = entry; else srvs.push(entry);
+        window.tray.dash("mcp-save", { servers: srvs }).then((r) => {
+          if (r.ok) { state.mcp_servers = r.mcp_servers; $("#mcpForm").style.display = "none"; renderMcp(); toast("MCP saved"); }
+          else toast(r.error || "Save failed", "err");
+        });
+      };
+
+      // Settings controls — listen to BOTH input and change so 1s refreshes never clobber typing
+      ["#setAutostart", "#setAutoDiscover", "#setAutoDiscoverSeconds", "#setPollSeconds", "#setSyncOffset", "#setMinMinutes", "#setLocalGrace", "#setSendReason"].forEach((s) => {
+        const el = $(s);
+        if (!el) return;
+        el.addEventListener("input", () => { settingsDirty = true; });
+        el.addEventListener("change", () => { settingsDirty = true; });
+      });
+      $("#setMascotSize").oninput = () => {
+        settingsDirty = true;
+        $("#setMascotSizeVal").textContent = $("#setMascotSize").value;
+        window.tray.send("set-mascot-size", Number($("#setMascotSize").value));
+      };
+      $("#btnSaveSettings").onclick = () => {
+        const mmRaw = Number($("#setMinMinutes").value);
+        window.tray.dash("save-settings", {
+          autostart: $("#setAutostart").checked,
+          mascot_size: Number($("#setMascotSize").value) || 60,
+          auto_discover: $("#setAutoDiscover").checked,
+          auto_discover_seconds: Math.max(20, parseInt($("#setAutoDiscoverSeconds").value, 10) || 30),
+          poll_seconds: Math.max(30, parseInt($("#setPollSeconds").value, 10) || 60),
+          sync_offset_s: Number($("#setSyncOffset").value) || 0,
+          min_minutes: Number.isFinite(mmRaw) && mmRaw >= 0 ? mmRaw : 2,
+          local_detect_grace_seconds: Math.max(10, parseInt($("#setLocalGrace").value, 10) || 90),
+          send_reason: $("#setSendReason").checked,
+        }).then((r) => {
+          if (r.ok) { settingsDirty = false; toast("Settings saved"); }
+          else toast(r.error || "Save failed", "err");
+        });
+      };
+      $$("[data-mood]").forEach((btn) => {
+        btn.onclick = () => {
+          const m = btn.dataset.mood || null;
+          window.tray.dash("preview-mood", { mood: m });
+          toast(m ? `Preview: ${m}` : "Mood: auto");
+        };
+      });
+      $("#btnOpenConfig").onclick = () => window.tray.dash("open-config");
+
+      // Data listeners
+      window.tray.onDashboard((d) => {
+        if (d && d.switch_tab) selectTab(d.switch_tab);
+        if (d && d.quick_add) openJobForm(null);
+        state = Object.assign(state, d || {});
+        renderAll();
+      });
+      window.tray.onData((d) => {
+        if (d) {
+          state.jobs = d.jobs || state.jobs;
+          state.alerts = d.alerts || state.alerts;
+          if (d.agent_tasks) state.agent_tasks = d.agent_tasks;
+          if (d.settings) state.settings = Object.assign(state.settings || {}, d.settings);
+          renderAll();
+        }
+      });
+      window.tray.dash("hello").then((r) => {
+        if (r && r.initial_tab) selectTab(r.initial_tab);
+      });
+    </script>
+  </body>
+</html>

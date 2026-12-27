@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://thiru-selvam-06.github.io/timer-tray/sitemap.xml

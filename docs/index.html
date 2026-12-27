@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Timer Tray — Open-Source Desktop Monitor for All Long-Running Tasks</title>
+    <meta
+      name="description"
+      content="Free, open-source, local-first Windows desktop utility that monitors all long-running tasks — local ML/LLM models, training runs, builds, GitHub Actions, cloud notebooks, HTTP endpoints, and AI coding agents — with an Apple Live Activity floating timer, MCP server, and instant phone alerts."
+    />
+    <meta
+      name="keywords"
+      content="timer tray, long-running task monitor, windows system tray timer, electron floating timer, apple live activity windows, mcp server, ai agent hooks, ollama monitor, pytorch training alerts, comfyui monitor, github actions notifier, kaggle notebook monitor, telegram bot alerts, discord webhook, ntfy, local-first, open source"
+    />
+    <meta name="author" content="Thiru-Selvam-06" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://thiru-selvam-06.github.io/timer-tray/" />
+    <link rel="icon" type="image/png" href="mascot.png" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Timer Tray — Monitor Every Long-Running Task" />
+    <meta
+      property="og:description"
+      content="Local-first Windows floating timer pill, color-changing mascot, MCP server, and instant Telegram/Discord/Webhook/ntfy phone alerts."
+    />
+    <meta property="og:url" content="https://thiru-selvam-06.github.io/timer-tray/" />
+    <meta property="og:image" content="https://thiru-selvam-06.github.io/timer-tray/mascot.png" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Timer Tray — Open-Source Long-Running Task Monitor" />
+    <meta
+      name="twitter:description"
+      content="Apple Live Activity floating pill, local ML/LLM process detection, MCP server, and instant mobile alerts."
+    />
+    <meta name="twitter:image" content="https://thiru-selvam-06.github.io/timer-tray/mascot.png" />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Timer Tray",
+        "operatingSystem": "Windows 10, Windows 11",
+        "applicationCategory": "DeveloperApplication",
+        "description": "Free, open-source, local-first desktop monitor for all long-running tasks including local ML models, builds, cloud notebooks, GitHub Actions, HTTP endpoints, and AI coding agents, with instant phone alerts.",
+        "url": "https://thiru-selvam-06.github.io/timer-tray/",
+        "codeRepository": "https://github.com/Thiru-Selvam-06/timer-tray",
+        "license": "https://opensource.org/licenses/MIT",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+
+    <style>
+      :root {
+        --bg: #000000;
+        --card: #1c1c1e;
+        --card-2: #141416;
+        --border: rgba(255, 255, 255, 0.12);
+        --text: #f5f5f7;
+        --muted: #98989d;
+        --blue: #3b82f6;
+        --green: #22c55e;
+        --yellow: #facc15;
+        --red: #ef4444;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.55;
+      }
+      .wrap { max-width: 960px; margin: 0 auto; padding: 48px 20px 80px; }
+      .hero { text-align: center; padding: 24px 0 44px; }
+      .hero img { width: 84px; height: 84px; border-radius: 22px; margin-bottom: 18px; }
+      h1 { font-size: clamp(2rem, 5vw, 3.2rem); letter-spacing: -0.03em; margin: 0 0 14px; font-weight: 700; }
+      .lead { color: var(--muted); font-size: 1.12rem; max-width: 660px; margin: 0 auto 28px; }
+      .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+      .btn {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 11px 22px; border-radius: 999px; text-decoration: none;
+        font-weight: 600; font-size: 0.95rem; border: 1px solid var(--border);
+        color: var(--text); background: var(--card);
+      }
+      .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+      .btn:hover { filter: brightness(1.12); }
+
+      /* Live Activity preview card */
+      .pill-demo {
+        max-width: 390px; margin: 38px auto 0; padding: 18px 22px;
+        border-radius: 34px; background: #000; border: 1px solid var(--border);
+        text-align: center;
+      }
+      .pill-top { font-size: 12.5px; color: rgba(255,255,255,0.9); margin-bottom: 8px; }
+      .pill-mid { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: 8px; margin-bottom: 14px; }
+      .pill-lbl { font-size: 12px; color: #93c5fd; text-align: left; }
+      .pill-time { font-size: 40px; font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+      .pill-ring {
+        width: 52px; height: 52px; border-radius: 50%; margin-left: auto;
+        border: 4px solid var(--blue); display: flex; align-items: center; justify-content: center;
+        background: #141416; font-size: 11px; color: #60a5fa; font-weight: 700;
+      }
+      .pill-div { height: 1px; background: rgba(255,255,255,0.14); margin-bottom: 12px; }
+      .pill-bot { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+      .pill-btns { display: flex; gap: 8px; }
+      .c-btn { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+      .c-amber { background: rgba(154,102,24,0.56); color: #fbbf24; }
+      .c-gray { background: #3a3a3c; color: #f5f5f7; }
+
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 40px; }
+      .card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 22px; }
+      .card h2 { font-size: 1.05rem; margin: 0 0 8px; }
+      .card p { color: var(--muted); font-size: 0.92rem; margin: 0; }
+      .code-box {
+        margin-top: 36px; background: var(--card-2); border: 1px solid var(--border);
+        border-radius: 18px; padding: 20px 22px; overflow-x: auto;
+      }
+      pre { margin: 0; font-family: "SF Mono", Consolas, monospace; font-size: 0.88rem; color: #e5e5ea; }
+      .status-dots { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 22px; font-size: 0.82rem; color: var(--muted); }
+      .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+      footer { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+      footer a { color: #d1d1d6; text-decoration: none; }
+      footer a:hover { color: #fff; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="hero">
+        <img src="mascot.png" alt="Timer Tray mascot icon" />
+        <h1>Timer Tray</h1>
+        <p class="lead">
+          Free, open-source, local-first Windows monitor for <strong>all long-running tasks</strong> — local ML/LLM models, training runs, builds, GitHub Actions, cloud notebooks, HTTP endpoints, and AI coding agents — with instant phone alerts.
+        </p>
+        <div class="cta-row">
+          <a class="btn primary" href="https://github.com/Thiru-Selvam-06/timer-tray">View on GitHub</a>
+          <a class="btn" href="llms.txt">llms.txt</a>
+          <a class="btn" href="https://github.com/Thiru-Selvam-06/timer-tray/blob/main/README.md">Documentation</a>
+        </div>
+
+        <div class="pill-demo" aria-label="Timer Tray mini pill preview">
+          <div class="pill-top">&#9679; Llama Fine-Tune</div>
+          <div class="pill-mid">
+            <div class="pill-lbl">Timer</div>
+            <div class="pill-time">18:42</div>
+            <div class="pill-ring">RUN</div>
+          </div>
+          <div class="pill-div"></div>
+          <div class="pill-bot">
+            <div class="pill-btns">
+              <span class="c-btn c-amber">&#10074;&#10074;</span>
+              <span class="c-btn c-gray">&times;</span>
+            </div>
+            <span>Open App &rsaquo;</span>
+          </div>
+        </div>
+
+        <div class="status-dots">
+          <span><i class="dot" style="background:var(--blue)"></i>Blue = Running</span>
+          <span><i class="dot" style="background:var(--yellow)"></i>Yellow = Queued</span>
+          <span><i class="dot" style="background:#f59e0b"></i>Amber = Needs Input</span>
+          <span><i class="dot" style="background:var(--green)"></i>Green = Completed</span>
+          <span><i class="dot" style="background:var(--red)"></i>Red = Failed</span>
+        </div>
+      </section>
+
+      <section class="grid">
+        <article class="card">
+          <h2>Apple Live Activity Mini Tray</h2>
+          <p>Pitch-black resizable card with centered rolling clock, color-changing transparent mascot inside a progress ring, direct job link, and click-outside auto-close.</p>
+        </article>
+        <article class="card">
+          <h2>Phone Alerts (4 Channels)</h2>
+          <p>Instant push notifications via Telegram Bot API (with offline QR), Discord Webhook, generic JSON Webhook (Slack, Gotify, n8n, Home Assistant), or legacy ntfy.</p>
+        </article>
+        <article class="card">
+          <h2>Local ML &amp; Process Scanner</h2>
+          <p>Read-only <code>local_detect.py</code> recognizes Ollama, llama.cpp, vLLM, ComfyUI, Whisper, PyTorch, diffusers, ffmpeg, Blender, Cargo, Docker, and build scripts with secret masking.</p>
+        </article>
+        <article class="card">
+          <h2>MCP Server &amp; Agent Hooks</h2>
+          <p>8-tool local stdio MCP server plus <code>hook.py</code> auto-tracking that launches Timer Tray silently only when a task runs long — never cluttering Windows startup.</p>
+        </article>
+        <article class="card">
+          <h2>Cloud &amp; CI Providers</h2>
+          <p>Track GitHub Actions by exact <code>run_id</code>, poll any HTTP/JSON status endpoint with progress extraction, or monitor optional Kaggle notebooks with live second sync.</p>
+        </article>
+        <article class="card">
+          <h2>100% Local-First &amp; MIT</h2>
+          <p>No accounts, no subscriptions, no telemetry. All tokens and webhooks stay masked on your own machine. Optional Cloudflare Worker companion included.</p>
+        </article>
+      </section>
+
+      <section class="code-box">
+        <pre><code>git clone https://github.com/Thiru-Selvam-06/timer-tray.git
+cd timer-tray/tray
+npm install
+npm start</code></pre>
+      </section>
+
+      <footer>
+        <span>MIT License &copy; 2026 Thiru-Selvam-06</span>
+        <span>
+          <a href="https://github.com/Thiru-Selvam-06/timer-tray">GitHub</a> &middot;
+          <a href="robots.txt">robots.txt</a> &middot;
+          <a href="sitemap.xml">sitemap.xml</a> &middot;
+          <a href="llms.txt">llms.txt</a>
+        </span>
+      </footer>
+    </main>
+  </body>
+</html>

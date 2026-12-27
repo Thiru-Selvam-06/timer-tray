@@ -1,0 +1,658 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+        color: #f5f5f7;
+        user-select: none;
+        overflow: hidden;
+      }
+      #shell {
+        padding: 2px;
+        box-sizing: border-box;
+      }
+      #card {
+        background: #000000;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 26px;
+        overflow: hidden;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 13px 16px 11px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+      }
+      .hdr-left {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .hdr-title {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.2px;
+        color: #f5f5f7;
+      }
+      .hdr-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .run-pill {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #98989d;
+        margin-right: 4px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex: none;
+      }
+      .dot.running {
+        background: #3b82f6;
+        box-shadow: 0 0 6px rgba(59, 130, 246, 0.65);
+      }
+      .dot.queued { background: #facc15; }
+      .dot.needs_input { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.65); }
+      .dot.failed { background: #ef4444; }
+      .dot.paused { background: #636366; }
+      .dot.interrupted, .dot.monitoring_lost, .dot.cancelled, .dot.unknown { background: #636366; }
+      .hdr-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: #1c1c1e;
+        color: #d1d1d6;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+        transition: background 0.12s ease, color 0.12s ease;
+      }
+      .hdr-btn:hover { background: #2c2c2e; color: #fff; }
+      .hdr-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+      .hdr-btn.quit:hover { background: rgba(239, 68, 68, 0.28); color: #fca5a5; }
+      .hdr-btn.spinning svg { animation: spin 0.9s linear infinite; }
+      .hdr-btn:disabled { opacity: 0.7; cursor: default; }
+      @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      #list { max-height: 292px; overflow-y: auto; }
+      #list::-webkit-scrollbar { width: 5px; }
+      #list::-webkit-scrollbar-thumb { background: #2c2c2e; border-radius: 4px; }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .row:last-child { border-bottom: 0; }
+      .app-icon {
+        width: 34px; height: 34px; border-radius: 10px;
+        background: #1c1c1e; display: flex; align-items: center; justify-content: center;
+        flex: none; font-weight: 800; font-size: 16px;
+      }
+      .app-icon.kaggle { color: #38bdf8; background: #14181f; }
+      .app-icon.colab { color: #facc15; background: #1f1b10; font-size: 12.5px; letter-spacing: -0.5px; }
+      .app-icon.docker { color: #3b82f6; background: #121824; }
+      .app-icon.local, .app-icon.vscode { color: #60a5fa; background: #141820; }
+      .app-icon.github { color: #f5f5f7; background: #2c2c2e; }
+      .app-icon.generic { color: #a1a1aa; background: #1c1c1e; }
+      .info { flex: 1; min-width: 0; }
+      .name { font-size: 13.5px; font-weight: 500; color: #f5f5f7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sub { font-size: 11px; color: #98989d; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sub.err { color: #f87171; }
+      .status-time { display: flex; align-items: center; gap: 7px; flex: none; }
+      .time-col { text-align: right; }
+      .elapsed { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif; font-size: 13.5px; color: #f5f5f7; font-variant-numeric: tabular-nums; font-weight: 500; display: inline-flex; justify-content: flex-end; align-items: baseline; }
+      .t-slot { display: inline-block; overflow: hidden; height: 1.2em; line-height: 1.2em; vertical-align: bottom; }
+      .t-slot .digit-enter { display: inline-block; animation: digitRollIn 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+      @keyframes digitRollIn {
+        0% { transform: translateY(80%); opacity: 0.15; }
+        100% { transform: translateY(0%); opacity: 1; }
+      }
+      .t-ff { font-size: 9.5px; font-weight: 500; color: #8e8e93; margin-left: 1px; }
+      .kaggle-secs { font-size: 10px; color: #8e8e93; font-family: "SF Mono", Consolas, "Cascadia Mono", monospace; font-variant-numeric: tabular-nums; margin-top: 1px; }
+      .countdown { font-size: 9.5px; color: #8e8e93; font-variant-numeric: tabular-nums; }
+      .done-badge {
+        width: 17px; height: 17px; border-radius: 50%;
+        background: #22c55e; color: #052e16;
+        display: flex; align-items: center; justify-content: center; flex: none;
+      }
+      .actions { display: flex; align-items: center; gap: 7px; flex: none; margin-left: 6px; }
+      .act-btn {
+        width: 30px; height: 30px; border-radius: 50%; border: 0;
+        background: #2c2c2e; color: #f5f5f7;
+        display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+      }
+      .act-btn:hover { background: #3a3a3c; }
+      .act-btn.ghost { background: transparent; color: #98989d; width: 26px; height: 26px; border-radius: 50%; }
+      .act-btn.ghost:hover { background: #2c2c2e; color: #fff; }
+      .empty { padding: 18px 16px; font-size: 12.5px; color: #98989d; text-align: center; }
+
+      /* In-app Settings view */
+      #settingsPanel { padding: 13px 16px; display: none; }
+      .s-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        margin-bottom: 11px; font-size: 12px; color: #e5e5ea;
+      }
+      .s-row label { flex: 1; }
+      .s-row small { display: block; font-size: 10px; color: #8e8e93; margin-top: 1px; }
+      .s-input {
+        width: 148px; background: #1c1c1e; color: #f5f5f7;
+        border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px;
+        padding: 5px 8px; font-size: 11.5px; outline: none; user-select: text;
+      }
+      .s-input.num { width: 70px; text-align: right; }
+      .s-input:focus { border-color: #3b82f6; }
+      .s-btn {
+        border: 0; border-radius: 8px; padding: 6px 11px; font-size: 11.5px; font-weight: 500;
+        cursor: pointer; background: #2c2c2e; color: #f5f5f7;
+      }
+      .s-btn:hover { background: #3a3a3c; }
+      .s-btn.primary { background: #3b82f6; color: #fff; }
+      .s-btn.primary:hover { background: #2563eb; }
+      .s-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.11); }
+      #sMsg { font-size: 11px; color: #4ade80; margin-right: auto; align-self: center; }
+      .switch { position: relative; width: 36px; height: 20px; flex: none; }
+      .switch input { opacity: 0; width: 0; height: 0; }
+      .slider {
+        position: absolute; inset: 0; background: #3a3a3c; border-radius: 20px; cursor: pointer; transition: 0.15s;
+      }
+      .slider:before {
+        content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px;
+        background: #fff; border-radius: 50%; transition: 0.15s;
+      }
+      .switch input:checked + .slider { background: #22c55e; }
+      .switch input:checked + .slider:before { transform: translateX(16px); }
+
+      footer {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 9px 14px; border-top: 1px solid rgba(255, 255, 255, 0.11); background: #0a0a0c;
+      }
+      .ft-btn {
+        border: 0; background: transparent; color: #d1d1d6; font-size: 12px; font-weight: 500;
+        cursor: pointer; padding: 4px 8px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px;
+      }
+      .ft-btn:hover { background: #2c2c2e; color: #fff; }
+      .ft-btn.quit { color: #f87171; }
+      .ft-btn.quit:hover { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+    </style>
+  </head>
+  <body>
+    <div id="shell">
+      <div id="card">
+        <header>
+          <div class="hdr-left">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e4e9f5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="13" r="8" />
+              <path d="M12 9v4l2.5 1.8" />
+              <path d="M9.5 2.5h5" />
+              <path d="M12 2.5V5" />
+              <path d="M18 6l1.5-1.5" />
+            </svg>
+            <span class="hdr-title" id="hdrTitle">Timer Tray</span>
+          </div>
+          <div class="hdr-right">
+            <div class="run-pill" id="runPill">
+              <span id="hdrDot" class="dot running"></span>
+              <span id="hdrCount">0 running</span>
+            </div>
+            <button id="refreshBtn" class="hdr-btn" title="Refresh all tasks & connected services" aria-label="Refresh">
+              <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <polyline points="21 3 21 9 15 9" />
+              </svg>
+            </button>
+            <button id="settingsBtn" class="hdr-btn" title="Settings" aria-label="Settings">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+            <button id="collapseBtn" class="hdr-btn" title="Collapse to floating pill" aria-label="Collapse">
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 6h4V2" />
+                <path d="M6 10H2v4" />
+                <path d="M14 2l-4 4" />
+                <path d="M2 14l4-4" />
+              </svg>
+            </button>
+            <button id="quitHdrBtn" class="hdr-btn quit" title="Quit Timer Tray" aria-label="Quit">
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+                <path d="M4 4l8 8" />
+                <path d="M12 4l-8 8" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div id="list"></div>
+
+        <div id="settingsPanel">
+          <div class="s-row">
+            <label for="sAutostart">Start with Windows<small>Launch automatically on login (no need to open manually)</small></label>
+            <label class="switch">
+              <input type="checkbox" id="sAutostart" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="s-row">
+            <label for="sSize">Mascot icon size (<span id="sSizeVal">64</span>px)<small>Scroll mouse wheel over the mascot icon anytime to resize</small></label>
+            <input id="sSize" type="range" min="40" max="160" step="4" style="width:128px;accent-color:#3b82f6;cursor:pointer;" />
+          </div>
+          <div class="s-row">
+            <label for="sPoll">Poll interval (sec)<small>Minimum 30 seconds</small></label>
+            <input id="sPoll" class="s-input num" type="number" min="30" max="600" />
+          </div>
+          <div class="s-row">
+            <label for="sTopic">Phone ntfy topic<small>Alerts when a run finishes or fails</small></label>
+            <input id="sTopic" class="s-input" type="text" />
+          </div>
+          <div class="s-row">
+            <label for="sReason">Include failure reason<small>Send short error snippet in alerts</small></label>
+            <label class="switch">
+              <input type="checkbox" id="sReason" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="s-row">
+            <label>Tracked jobs & config<small>Edit kernels, GitHub, Colab, or HTTP jobs</small></label>
+            <button id="openCfgBtn" class="s-btn" type="button">Edit config.json</button>
+          </div>
+          <div class="s-row">
+            <label>Test phone notification<small>Verify ntfy alert reaches your phone</small></label>
+            <button id="testAlertBtn" class="s-btn" type="button">Send Test</button>
+          </div>
+          <div class="s-actions">
+            <span id="sMsg"></span>
+            <button id="sBackBtn" class="s-btn" type="button">Back</button>
+            <button id="sSaveBtn" class="s-btn primary" type="button">Save</button>
+          </div>
+        </div>
+
+        <footer id="footerBar">
+          <div id="seenContainer" hidden></div>
+          <button id="viewAllBtn" class="ft-btn" style="margin: 0 auto">
+            <span id="viewAllLabel">View All</span>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 3l5 5-5 5" />
+            </svg>
+          </button>
+          <button id="minIconFtBtn" class="ft-btn" title="Minimize to mascot icon">Icon</button>
+          <button id="quitFtBtn" class="ft-btn quit" title="Quit Timer Tray">Quit</button>
+        </footer>
+      </div>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let showAll = false;
+      let settingsOpen = false;
+      let settingsPopulated = false;
+      let liveJobsMap = new Map();
+      let lastRowTimerMap = new Map();
+      let lastSentHeight = 0;
+      let lastListSig = "";
+
+      function fmtClock(s) {
+        const ts = Math.max(0, Math.floor(s));
+        if (ts < 3600) {
+          return `${String(Math.floor(ts / 60)).padStart(2, "0")}:${String(ts % 60).padStart(2, "0")}`;
+        }
+        return [Math.floor(ts / 3600), Math.floor((ts % 3600) / 60), ts % 60].map((n) => String(n).padStart(2, "0")).join(":");
+      }
+      function fmtKsecs(s) {
+        const floored = Math.floor(Math.max(0, Number(s) || 0) * 10) / 10;
+        const parts = floored.toFixed(1).split(".");
+        return parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + parts[1] + "s";
+      }
+      function updateRollingEl(el, key, mainStr, ffStr = "") {
+        const fullKey = mainStr + "|" + ffStr;
+        const prevFull = lastRowTimerMap.get(key) || "";
+        const prevMain = prevFull.split("|")[0] || "";
+        lastRowTimerMap.set(key, fullKey);
+        let mw = el.querySelector(".t-main");
+        if (!mw || mw.children.length !== mainStr.length) {
+          el.innerHTML = "";
+          mw = document.createElement("span");
+          mw.className = "t-main";
+          mw.style.display = "inline-flex";
+          for (let i = 0; i < mainStr.length; i++) {
+            const slot = document.createElement("span");
+            slot.className = "t-slot";
+            const inner = document.createElement("span");
+            inner.textContent = mainStr[i];
+            slot.appendChild(inner);
+            mw.appendChild(slot);
+          }
+          el.appendChild(mw);
+        } else {
+          for (let i = 0; i < mainStr.length; i++) {
+            if (prevMain[i] === mainStr[i]) continue;
+            const inner = document.createElement("span");
+            inner.className = "digit-enter";
+            inner.textContent = mainStr[i];
+            mw.children[i].replaceChildren(inner);
+          }
+        }
+        let ffEl = el.querySelector(".t-ff");
+        if (ffStr) {
+          if (!ffEl) { ffEl = document.createElement("span"); ffEl.className = "t-ff"; el.appendChild(ffEl); }
+          ffEl.textContent = ":" + ffStr;
+        } else if (ffEl) {
+          ffEl.remove();
+        }
+      }
+      function smoothListTick() {
+        if (!settingsOpen) {
+          for (const [name, info] of liveJobsMap.entries()) {
+            if (info.status !== "running" || !info.live_start_ms || info.paused) continue;
+            const secs = Math.max(0, (Date.now() - info.live_start_ms) / 1000);
+            const ts = Math.floor(secs);
+            const ff = ts < 3600 ? String(Math.floor((secs - ts) * 60) % 60).padStart(2, "0") : "";
+            if (info.elpEl && info.elpEl.isConnected) updateRollingEl(info.elpEl, name, fmtClock(secs), ff);
+            if (info.ksEl && info.ksEl.isConnected && info.type === "kaggle") info.ksEl.textContent = fmtKsecs(secs);
+          }
+        }
+        requestAnimationFrame(smoothListTick);
+      }
+      requestAnimationFrame(smoothListTick);
+
+      function appBadge(j) {
+        const div = document.createElement("div");
+        const t = (j.type || "").toLowerCase();
+        const k = (j.kind || "").toLowerCase();
+        if (t === "kaggle" || k.includes("kaggle")) {
+          div.className = "app-icon kaggle";
+          div.textContent = "k";
+        } else if (k.includes("colab") || (j.name || "").toLowerCase().includes("colab")) {
+          div.className = "app-icon colab";
+          div.textContent = "CO";
+        } else if (k.includes("docker") || (j.name || "").toLowerCase().includes("docker")) {
+          div.className = "app-icon docker";
+          div.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h3v-3H3v3zm4 0h3v-3H7v3zm4 0h3v-3h-3v3zm0-4h3V6h-3v3zm4 4h3v-3h-3v3zm6.2-1.3c-.4-.3-1.4-.4-2.1-.2-.1-.9-.7-1.6-1.4-2.1l-.3-.2-.2.3c-.4.7-.5 1.7-.1 2.5-.3.2-.8.4-1.5.4H2.1l-.1.6c-.2 2.2.5 4.2 1.8 5.5C5.1 19.8 7 20.5 9.4 20.5c4.7 0 8.5-2.1 10.3-6.4.8 0 2.3 0 3.1-1.6l.1-.3-.7-.5z"/></svg>';
+        } else if (t === "github") {
+          div.className = "app-icon github";
+          div.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 3 .8.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5a4 4 0 0 1 1-2.7 3.7 3.7 0 0 1 .1-2.7s.9-.3 2.8 1a9.5 9.5 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1a3.7 3.7 0 0 1 .1 2.7 4 4 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7 1 .7 2v2.9c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>';
+        } else if (t === "local") {
+          div.className = "app-icon vscode";
+          div.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 2.3l-8.1 7.4L4.7 6 3 6.9v10.2l1.7.9 4.8-3.7 8.1 7.4L21 20V4l-3.4-1.7zM17.5 17.5l-5.7-5.5 5.7-5.5v11z"/></svg>';
+        } else {
+          div.className = "app-icon generic";
+          div.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+        }
+        return div;
+      }
+
+      function sourceLabel(j) {
+        const src = j.type ? j.type.charAt(0).toUpperCase() + j.type.slice(1) : "Task";
+        return j.kind ? `${src} \u2022 ${j.kind}` : src;
+      }
+
+      function sendHeight() {
+        const h = Math.ceil(document.getElementById("shell").getBoundingClientRect().height);
+        if (Math.abs(h - lastSentHeight) > 1) {
+          lastSentHeight = h;
+          window.tray.send("height", h);
+        }
+      }
+
+      function toggleSettings(open) {
+        settingsOpen = open;
+        $("settingsPanel").style.display = open ? "block" : "none";
+        $("list").style.display = open ? "none" : "block";
+        $("footerBar").style.display = open ? "none" : "flex";
+        $("runPill").style.display = open ? "none" : "flex";
+        $("hdrTitle").textContent = open ? "Settings" : "Timer Tray";
+        $("settingsBtn").classList.toggle("active", open);
+        $("sMsg").textContent = "";
+        if (open) settingsPopulated = false;
+        requestAnimationFrame(sendHeight);
+      }
+
+      window.tray.onData((d) => {
+        const jobs = d.jobs || [];
+        const activeCount = jobs.filter((j) => j.status === "running" || j.status === "queued").length;
+        const failCount = jobs.filter((j) => j.status === "failed" || j.problem).length;
+        const paused = !!d.paused;
+        const refreshing = !!d.refreshing;
+        const rBtn = $("refreshBtn");
+        rBtn.classList.toggle("spinning", refreshing);
+        rBtn.disabled = refreshing;
+        rBtn.title = refreshing ? "Refreshing all tasks & connected services..." : (d.refresh_note || "Refresh all tasks & connected services");
+
+        if (d.settings && !settingsPopulated) {
+          $("sAutostart").checked = !!d.settings.autostart;
+          $("sSize").value = d.settings.mascot_size || 64;
+          $("sSizeVal").textContent = String(d.settings.mascot_size || 64);
+          $("sPoll").value = d.settings.poll_seconds || 60;
+          $("sTopic").value = d.settings.ntfy_topic || "";
+          $("sReason").checked = !!d.settings.send_reason;
+          settingsPopulated = true;
+        }
+
+        const seenContainer = $("seenContainer");
+        if (d.alerts && d.alerts.length) {
+          seenContainer.hidden = false;
+          seenContainer.innerHTML = "";
+          for (const alert of d.alerts) {
+            const btn = document.createElement("button");
+            btn.className = "ft-btn";
+            btn.textContent = "Seen: " + (alert.title || "alert");
+            btn.title = "Acknowledge and stop repeats";
+            btn.onclick = (e) => { e.stopPropagation(); window.tray.send("seen", { id: alert.id }); };
+            seenContainer.appendChild(btn);
+          }
+        } else {
+          seenContainer.hidden = true;
+        }
+        const hdrDot = $("hdrDot");
+        const hdrCount = $("hdrCount");
+        hdrDot.style.background = "";
+        if (d.refresh_note) {
+          hdrDot.className = "dot " + (refreshing ? "queued" : "running");
+          hdrCount.textContent = d.refresh_note;
+        } else if (paused) {
+          hdrDot.className = "dot paused";
+          hdrCount.textContent = "paused";
+        } else if (failCount > 0 && activeCount === 0) {
+          hdrDot.className = "dot failed";
+          hdrCount.textContent = `${failCount} failed`;
+        } else if (activeCount > 0) {
+          hdrDot.className = "dot running";
+          hdrCount.textContent = `${activeCount} running`;
+        } else if (jobs.some((j) => j.status === "finished")) {
+          hdrDot.className = "dot";
+          hdrDot.style.background = "#22c55e";
+          hdrCount.textContent = "complete";
+        } else {
+          hdrDot.className = "dot unknown";
+          hdrCount.textContent = "idle";
+        }
+
+        if (settingsOpen) return;
+
+        const shown = showAll ? jobs : jobs.slice(0, 4);
+        $("viewAllLabel").textContent = showAll ? "Show Less" : (jobs.length > 4 ? `View All (${jobs.length})` : "View All");
+
+        const listSig = [
+          d.error || "",
+          paused ? "1" : "0",
+          showAll ? "1" : "0",
+          ...shown.map((j) => [j.name, j.status, j.problem || "", j.url || "", j.countdown || "", j.kaggle_secs_str ? "1" : "0", j.live_start_ms || ""].join("|")),
+        ].join(";;");
+
+        if (listSig === lastListSig) {
+          // Update non-live elapsed strings cleanly without tearing down DOM rows (stops flicker)
+          for (const j of shown) {
+            const info = liveJobsMap.get(j.name);
+            if (!info) continue;
+            info.status = j.status;
+            info.paused = paused;
+            info.live_start_ms = j.live_start_ms;
+            const isLiveRun = (j.status === "running" && j.live_start_ms && !paused);
+            if (!isLiveRun && info.elpEl && info.elpEl.isConnected) {
+              updateRollingEl(info.elpEl, j.name, j.elapsed_secs != null ? fmtClock(j.elapsed_secs) : "--:--", "");
+            }
+            if (!isLiveRun && info.ksEl && info.ksEl.isConnected && j.kaggle_secs_str) {
+              info.ksEl.textContent = j.kaggle_secs_str;
+            }
+          }
+          return;
+        }
+        lastListSig = listSig;
+
+        const top = $("list").scrollTop;
+        const rows = [];
+        if (d.error) {
+          const e = document.createElement("div");
+          e.className = "empty";
+          e.textContent = d.error;
+          rows.push(e);
+        } else if (!shown.length) {
+          const e = document.createElement("div");
+          e.className = "empty";
+          e.textContent = "No jobs configured. Open Settings (\u2699) to edit config.json.";
+          rows.push(e);
+        } else {
+          for (const j of shown) {
+            const row = document.createElement("div");
+            row.className = "row";
+
+            const info = document.createElement("div");
+            info.className = "info";
+            const nameEl = document.createElement("div");
+            nameEl.className = "name";
+            nameEl.textContent = j.name;
+            nameEl.title = j.name;
+            const subEl = document.createElement("div");
+            subEl.className = "sub" + (j.problem || j.status === "failed" ? " err" : "");
+            subEl.textContent = j.problem ? `! ${j.problem}` : sourceLabel(j);
+            subEl.title = j.problem || sourceLabel(j);
+            info.append(nameEl, subEl);
+
+            const st = document.createElement("div");
+            st.className = "status-time";
+            if (j.status === "finished") {
+              const chk = document.createElement("div");
+              chk.className = "done-badge";
+              chk.innerHTML = '<svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-6.5"/></svg>';
+              st.append(chk);
+            } else {
+              const dot = document.createElement("span");
+              dot.className = "dot " + (paused && j.status === "running" ? "paused" : j.status);
+              st.append(dot);
+            }
+
+            const tCol = document.createElement("div");
+            tCol.className = "time-col";
+            const elp = document.createElement("div");
+            elp.className = "elapsed";
+            const isLiveRun = (j.status === "running" && j.live_start_ms && !paused);
+            const initSecs = isLiveRun ? Math.max(0, (Date.now() - j.live_start_ms) / 1000) : j.elapsed_secs;
+            const initFf = (isLiveRun && Math.floor(initSecs) < 3600) ? String(Math.floor((initSecs - Math.floor(initSecs)) * 60) % 60).padStart(2, "0") : "";
+            updateRollingEl(elp, j.name, initSecs != null ? fmtClock(initSecs) : "--:--", initFf);
+            tCol.append(elp);
+            let ks = null;
+            if (j.kaggle_secs_str) {
+              ks = document.createElement("div");
+              ks.className = "kaggle-secs";
+              ks.textContent = (isLiveRun && j.type === "kaggle") ? fmtKsecs(initSecs) : j.kaggle_secs_str;
+              ks.title = "Kaggle log runtime (seconds)";
+              tCol.append(ks);
+            }
+            liveJobsMap.set(j.name, { status: j.status, type: j.type, live_start_ms: j.live_start_ms, paused, elpEl: elp, ksEl: ks });
+            if (j.countdown) {
+              const cd = document.createElement("div");
+              cd.className = "countdown";
+              cd.textContent = j.countdown;
+              tCol.append(cd);
+            }
+            st.append(tCol);
+
+            const acts = document.createElement("div");
+            acts.className = "actions";
+            if (j.status === "running" || j.status === "queued") {
+              const pb = document.createElement("button");
+              pb.className = "act-btn";
+              pb.dataset.act = "pause-toggle";
+              pb.title = paused ? "Resume timer display" : "Pause timer display";
+              pb.innerHTML = paused
+                ? '<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>'
+                : '<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="2.5" width="3.5" height="11" rx="1"/><rect x="9.5" y="2.5" width="3.5" height="11" rx="1"/></svg>';
+              acts.append(pb);
+            }
+            if (j.url) {
+              const ob = document.createElement("button");
+              ob.className = j.status === "running" || j.status === "queued" ? "act-btn" : "act-btn ghost";
+              ob.dataset.url = j.url;
+              ob.title = "Open in browser";
+              ob.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
+              acts.append(ob);
+            }
+
+            row.append(appBadge(j), info, st, acts);
+            rows.push(row);
+          }
+        }
+        $("list").replaceChildren(...rows);
+        $("list").scrollTop = top;
+        requestAnimationFrame(sendHeight);
+      });
+
+      $("refreshBtn").onclick = () => window.tray.send("refresh");
+      $("settingsBtn").onclick = () => window.tray.send("dashboard", "settings");
+      $("sBackBtn").onclick = () => toggleSettings(false);
+      $("openCfgBtn").onclick = () => window.tray.send("open-config");
+      $("testAlertBtn").onclick = () => {
+        window.tray.send("test-alert");
+        $("sMsg").textContent = "Test alert sent!";
+      };
+      $("sSize").oninput = () => {
+        const v = parseInt($("sSize").value, 10) || 64;
+        $("sSizeVal").textContent = String(v);
+        window.tray.send("set-mascot-size", v);
+      };
+      $("sSaveBtn").onclick = () => {
+        window.tray.send("save-settings", {
+          autostart: $("sAutostart").checked,
+          mascot_size: Math.min(160, Math.max(40, parseInt($("sSize").value, 10) || 64)),
+          poll_seconds: Math.max(30, parseInt($("sPoll").value, 10) || 60),
+          ntfy_topic: $("sTopic").value.trim(),
+          send_reason: $("sReason").checked,
+        });
+        $("sMsg").textContent = "Saved!";
+      };
+      $("collapseBtn").onclick = () => window.tray.send("mode", "pill");
+      $("minIconFtBtn").onclick = () => window.tray.send("mode", "icon");
+      $("quitHdrBtn").onclick = () => window.tray.send("quit");
+      $("quitFtBtn").onclick = () => window.tray.send("quit");
+      $("viewAllBtn").onclick = () => { showAll = !showAll; requestAnimationFrame(sendHeight); };
+
+      $("list").onpointerdown = (e) => {
+        const btn = e.target.closest("button");
+        if (!btn) return;
+        if (btn.dataset.url) window.tray.send("open", btn.dataset.url);
+        if (btn.dataset.act === "pause-toggle") window.tray.send("pause-toggle");
+      };
+    </script>
+  </body>
+</html>

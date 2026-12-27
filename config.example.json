@@ -1,0 +1,42 @@
+{
+  "poll_seconds": 60,
+  "auto_discover": false,
+  "auto_discover_seconds": 30,
+  "mascot_size": 56,
+  "pill_width": 376,
+  "pill_height": 190,
+  "min_minutes": 2,
+  "sync_offset_s": 0,
+  "send_reason": true,
+  "local_detect_enabled": false,
+  "local_detect_grace_seconds": 90,
+  "telegram_enabled": false,
+  "telegram_bot_token": "",
+  "telegram_chat_id": "",
+  "discord_enabled": false,
+  "discord_webhook_url": "",
+  "webhook_enabled": false,
+  "webhook_url": "",
+  "ntfy_enabled": false,
+  "ntfy_server": "https://ntfy.sh",
+  "ntfy_topic": "",
+  "repeat_seconds": 120,
+  "repeat_times": 5,
+  "mcp_servers": [],
+  "jobs": [
+    {
+      "name": "Example GitHub Workflow",
+      "type": "github",
+      "repo": "owner/repository",
+      "workflow": "ci.yml"
+    },
+    {
+      "name": "Example HTTP Status Job",
+      "type": "http",
+      "url": "https://example.com/status.json",
+      "field": "status",
+      "progress_field": "progress",
+      "message_field": "message"
+    }
+  ]
+}

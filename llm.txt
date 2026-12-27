@@ -1,0 +1,31 @@
+# Timer Tray
+
+> Free, open-source, local-first Windows desktop utility for monitoring all long-running tasks — local ML/LLM jobs, training runs, builds, cloud notebooks (Kaggle), GitHub Actions, HTTP status endpoints, and AI coding agents — with an Apple Live Activity floating timer pill, color-changing animated mascot, stdio MCP server, and instant phone alerts (Telegram, Discord, Webhook, ntfy).
+
+## Links
+- Repository: https://github.com/Thiru-Selvam-06/timer-tray
+- Website: https://thiru-selvam-06.github.io/timer-tray/
+- README: https://github.com/Thiru-Selvam-06/timer-tray/blob/main/README.md
+- Agent/MCP Instructions: https://github.com/Thiru-Selvam-06/timer-tray/blob/main/AGENT_INSTRUCTIONS.md
+- License: MIT
+
+## Core Capabilities
+- **Local command wrapper (`jobrun.py`)**: UUID4 task identity, atomic heartbeat JSON, graceful child process-tree shutdown, automatic secret masking.
+- **Local process & ML model scanner (`local_detect.py`)**: Read-only psutil scanner detecting Ollama, llama.cpp, vLLM, LM Studio, ComfyUI, Stable Diffusion, Whisper, PyTorch/torchrun, Accelerate, DeepSpeed, Diffusers, Transformers, Jupyter, ffmpeg, Blender, Cargo, pytest, Docker, Python, Node, Java/Gradle/Maven.
+- **AI Agent Hooks (`hook.py`)**: Automatic tracking for Antigravity (and hook support for Claude Code, Cursor, Codex CLI). Launches Timer Tray silently only when a task runs >= `min_minutes` or enters `waiting`.
+- **MCP Server (`mcp_server.py`)**: 8 stdio tools (`register_job`, `update_job`, `request_attention`, `complete_job`, `fail_job`, `cancel_job`, `get_job`, `list_jobs`).
+- **Providers**: GitHub Actions (exact `run_id` tracking via `gh` CLI), generic HTTP/JSON status polling, optional Kaggle CLI notebook monitoring.
+- **Mobile Alerts (`tray/notify.js`)**: Telegram Bot API (with offline QR code), Discord Webhook, generic JSON Webhook (Slack, Gotify, Pushover relays, Home Assistant, n8n), and legacy ntfy with persistent ACK recovery.
+- **Desktop UI (`tray/`)**: Electron app with transparent color-changing mascot (`mascot.html`), resizable Apple Live Activity mini tray (`dot.html`), full popover (`index.html`), and unified pitch-black Dashboard/Settings (`dashboard.html`).
+- **Optional 24/7 Cloud Companion (`cloud_worker/`)**: Cloudflare Worker template for monitoring cloud jobs while the PC is off.
+
+## Quick Install
+```bash
+git clone https://github.com/Thiru-Selvam-06/timer-tray.git
+cd timer-tray/tray
+npm install
+npm start
+```
+
+## Keywords
+timer tray, long running task monitor, windows system tray timer, electron floating timer, apple live activity windows, mcp task tracker, ai agent hook monitor, ollama monitor, pytorch training alert, comfyui monitor, github actions notifier, kaggle notebook monitor, telegram job alerts, discord webhook alerts, ntfy desktop monitor, local-first developer tool
