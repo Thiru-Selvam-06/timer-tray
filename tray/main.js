@@ -9,6 +9,7 @@ const {
   screen,
   Notification,
   clipboard,
+  dialog,
 } = require("electron");
 const { execFile, spawn } = require("child_process");
 const crypto = require("crypto");
@@ -1938,6 +1939,23 @@ if (!app.requestSingleInstanceLock()) {
       if (action === "toggle") cycleMode();
       if (action === "hide") setMode("pill");
       if (action === "quit") app.quit();
+      if (action === "quit-confirm") {
+        dialog
+          .showMessageBox({
+            type: "question",
+            title: "Quit Timer Tray",
+            message: "Quit Timer Tray?",
+            detail: "Desktop monitoring and local alerts will stop until you reopen Timer Tray.",
+            buttons: ["Cancel", "Quit"],
+            defaultId: 0,
+            cancelId: 0,
+            noLink: true,
+          })
+          .then((r) => {
+            if (r && r.response === 1) app.quit();
+          })
+          .catch(() => {});
+      }
       if (action === "refresh") refreshAll();
       if (action === "pause-toggle") { paused = !paused; tick(); }
       if (action === "open-config") shell.openPath(CONFIG_PATH);

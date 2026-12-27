@@ -1434,7 +1434,7 @@
       exitBtn.onpointerdown = (e) => e.stopPropagation();
       exitBtn.onpointerup = (e) => {
         e.stopPropagation();
-        if (e.button === 0) window.tray.send("quit");
+        if (e.button === 0) window.tray.send("quit-confirm");
       };
       exitBtn.onclick = (e) => e.stopPropagation();
 

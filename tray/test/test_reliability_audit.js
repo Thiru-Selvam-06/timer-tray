@@ -266,12 +266,14 @@ async function run() {
     assert.strictEqual(n.waiting(), 0);
     console.log("[PASS 5/6] real notify.js: exponential retry backoff survives multi-step outage");
 
-    // 5. cloud_worker dirty-write + 10-min heartbeat + enqueue-before-send
+    // 6. cloud_worker: Telegram + QUEUED empty-response fix + dirty-write + 10-min heartbeat + enqueue-before-send
     const cwSrc = fs.readFileSync(path.join(__dirname, "..", "..", "cloud_worker", "src", "index.ts"), "utf8");
+    assert(cwSrc.includes("sendTelegramAlert"), "cloud worker must include Telegram alert delivery");
+    assert(cwSrc.includes('data.status ? String(data.status) : "QUEUED"'), "cloud worker must map empty Kaggle status to QUEUED");
     assert(cwSrc.includes("HEARTBEAT_MS = 10 * 60 * 1000"), "cloud worker must heartbeat every 10 min");
     assert(cwSrc.includes("if (dirty || heartbeatDue)"), "cloud worker must gate KV saves on dirty or heartbeat");
-    assert(cwSrc.indexOf("st.pending.push(pendingEntry);") < cwSrc.indexOf("const sendRes = await sendNtfy("), "enqueue before send");
-    console.log("[PASS 6/6] cloud_worker: 10-min heartbeat + dirty KV save + enqueue-before-send verified");
+    assert(cwSrc.indexOf("st.pending.push(pendingEntry);") < cwSrc.indexOf("const r = await sendTelegramAlert("), "enqueue before send");
+    console.log("[PASS 6/6] cloud_worker: Telegram + QUEUED fix + 10-min heartbeat + dirty KV save + enqueue-before-send verified");
 
     console.log("\nALL 6/6 REAL-CODE RELIABILITY AUDIT TESTS PASSED.");
   } finally {
