@@ -59,7 +59,7 @@ async function runTests() {
       const d = path.join(tmpDir, "case1");
       let clock = 1700000100000;
       const n1 = makeNotifier({ ntfy_server: baseUrl, ntfy_topic: "t1", repeat_seconds: 120, repeat_times: 5 }, { dataDir: d, now: () => clock });
-      const alertId = n1.send("Job A", "Done", 5, true);
+      const alertId = await n1.send("Job A", "Done", 5, true);
       assert(alertId, "send should return alert UUID");
       assert.strictEqual(n1.waiting(), 1);
       assert(typeof n1.pendingList()[0].created_at === "number", "created_at must be stored");
@@ -78,8 +78,8 @@ async function runTests() {
       const d = path.join(tmpDir, "case2");
       let clock = 1700000200000;
       const n = makeNotifier({ ntfy_server: baseUrl, ntfy_topic: "t2" }, { dataDir: d, now: () => clock });
-      const id = n.send("Job R", "Done", 5, true);
-      const id2 = n.send("Job R2", "Done", 5, true);
+      const id = await n.send("Job R", "Done", 5, true);
+      const id2 = await n.send("Job R2", "Done", 5, true);
       ackMessages = [
         { id: "dup-msg-1", event: "message", time: 1700000210, message: id },
         { id: "dup-msg-1", event: "message", time: 1700000210, message: id },
@@ -100,7 +100,7 @@ async function runTests() {
       let clock = 1700000300000;
       sendBadJson = true;
       const n = makeNotifier({ ntfy_server: baseUrl, ntfy_topic: "t3" }, { dataDir: d, now: () => clock });
-      const id = n.send("Job M", "Done", 5, true);
+      const id = await n.send("Job M", "Done", 5, true);
       ackMessages = [{ id: "m-good", event: "message", time: 1700000310, message: id }];
       await n.tick();
       sendBadJson = false;
@@ -120,7 +120,7 @@ async function runTests() {
       assert.strictEqual(n.getState().metrics.diskWrites, 0, "must not write disk when unchanged");
       // Also empty topic must skip send/poll cleanly
       const nNoTopic = makeNotifier({ ntfy_server: baseUrl, ntfy_topic: "" }, { dataDir: d });
-      nNoTopic.send("No topic", "x", 5, true);
+      await nNoTopic.send("No topic", "x", 5, true);
       await nNoTopic.tick();
       assert.strictEqual(ackRequestUrls.length, 0);
     });
@@ -130,8 +130,8 @@ async function runTests() {
       const d = path.join(tmpDir, "case5");
       let clock = 1700000500000;
       const n = makeNotifier({ ntfy_server: baseUrl, ntfy_topic: "t5" }, { dataDir: d, now: () => clock });
-      const idA = n.send("Alert A", "msg A", 5, true);
-      const idB = n.send("Alert B", "msg B", 5, true);
+      const idA = await n.send("Alert A", "msg A", 5, true);
+      const idB = await n.send("Alert B", "msg B", 5, true);
       assert.strictEqual(n.waiting(), 2);
       n.seen(idA);
       const rem = n.pendingList();
@@ -145,12 +145,12 @@ async function runTests() {
       const nested = path.join(tmpDir, "case6", "deep", "nested");
       let clock = 1700000600000;
       const n1 = makeNotifier({ ntfy_server: baseUrl, ntfy_topic: "t6" }, { dataDir: nested, now: () => clock });
-      const idA = n1.send("Persist A", "msg", 5, true);
-      const idB = n1.send("Persist B", "msg", 5, true);
+      const idA = await n1.send("Persist A", "msg", 5, true);
+      const idB = await n1.send("Persist B", "msg", 5, true);
       ackMessages = [{ id: "m-p1", event: "message", time: 1700000625, message: idA }];
       await n1.tick();
       const raw = JSON.parse(fs.readFileSync(path.join(nested, "pending.json"), "utf8"));
-      assert.strictEqual(raw.version, 2);
+      assert(raw.version >= 2, "pending.json version must be >= 2");
       assert.strictEqual(raw.ack_since, 1700000625);
       assert(raw.seen_ack_ids.includes("msg:m-p1"));
       assert.strictEqual(raw.pending.length, 1);

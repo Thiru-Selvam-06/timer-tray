@@ -78,8 +78,8 @@ let notifier = makeNotifier(settings);
 let important = new Set(settings.important || []);
 const slow = new Set();
 const processLivenessCache = new Map(); // pid -> { alive: boolean, checkedAt: number }
-const autoDiscoverEnabled = () => settings.auto_discover !== false;
-const autoDiscoverSeconds = () => Math.max(20, parseInt(settings.auto_discover_seconds, 10) || 30);
+const autoDiscoverEnabled = () => settings.auto_discover === true;
+const autoDiscoverSeconds = () => Math.max(60, parseInt(settings.auto_discover_seconds, 10) || 120);
 
 const LEGACY_STARTUP_LNK = path.join(
   path.dirname(STARTUP_LNK),
@@ -624,8 +624,16 @@ function localJobs() {
       const pid = j.pid || null;
       const createTime = j.pid_create_time || null;
       const exitCode = j.exit_code;
+      const source = j.source || "local";
+      const isAgentJob = source === "mcp" || j.agent_reported === true;
       const heartbeatAge = j.heartbeat ? now() - j.heartbeat : Infinity;
-      const stale = heartbeatAge > 30;
+      const hasTrackedPid = pid != null && createTime != null;
+      const stale =
+        isAgentJob
+          ? heartbeatAge > 6 * 3600
+          : (source === "jobrun" || hasTrackedPid)
+            ? heartbeatAge > 30
+            : false;
 
       let resolved = status;
       if (status === "running") {
@@ -640,6 +648,9 @@ function localJobs() {
           if (createTime != null && !pidAlive) {
             // Process existed but is confirmed gone without an exit code.
             resolved = "interrupted";
+          } else if (isAgentJob) {
+            // Agent/MCP job went silent past 6h without completing.
+            resolved = "monitoring_lost";
           } else if (pid == null || createTime == null) {
             // Cannot confirm the process at all.
             resolved = "monitoring_lost";
@@ -666,11 +677,12 @@ function localJobs() {
         reason: j.reason || "",
       });
 
-      // Visibility: auto-show jobrun/mcp/manual sources, plus legacy local_jobs list.
+      // Visibility: auto-show jobrun, manual, mcp, any agent_reported job (cursor/claude/antigravity/etc.), plus legacy local_jobs list.
       const show =
         resolvedJob.source === "jobrun" ||
         resolvedJob.source === "mcp" ||
         resolvedJob.source === "manual" ||
+        resolvedJob.agent_reported === true ||
         (Array.isArray(settings.local_jobs) && settings.local_jobs.includes(j.name));
       if (show) out.push(resolvedJob);
     }
@@ -1312,15 +1324,20 @@ function menu() {
 }
 
 function alertDone(j) {
-  const title = j.name + ": " + j.status.toUpperCase();
+  const manualExit = j.status === "interrupted" && j.source === "manual";
+  const title = manualExit
+    ? j.name + ": ended (result unknown)"
+    : j.name + ": " + j.status.toUpperCase();
   let message = "Time: " + j.elapsed + ".";
-  if (j.status === "failed" && settings.send_reason) {
+  if (manualExit) {
+    message += " Start with jobrun.py to capture exact exit status.";
+  } else if (j.status === "failed" && settings.send_reason) {
     const why = j.reason || j.problem;
     if (why) message += " Reason: " + why.slice(0, 200);
   }
   try { new Notification({ title, body: message }).show(); } catch (e) {}
   shell.beep();
-  notifier.send(title, message, j.status === "failed" ? 4 : 3, important.has(j.name));
+  notifier.send(title, message, j.status === "failed" ? 4 : 3, important.has(j.name) || j.important === true);
 }
 
 function checkSlow(j) {
@@ -1404,15 +1421,18 @@ function currentDashboardList() {
 function tick() {
   const list = sortJobsByPriority([...jobs, ...localJobs()].map(view));
   const agentTasks = checkAgentTasks(now());
+  const ALERTABLE_PREV = [...ACTIVE, "needs_input", "monitoring_lost"];
+  const NOTIFY_END = [...DONE, "interrupted"];
   list.forEach((j) => {
     const key = j.job_id || j.name;
     const original = jobs.find((x) => (x.job_id || x.name) === key);
-    if (DONE.includes(j.status) && ACTIVE.includes(seen[key]) && (!original || original.last_alerted !== j.status)) {
+    if (NOTIFY_END.includes(j.status) && ALERTABLE_PREV.includes(seen[key]) && (!original || original.last_alerted !== j.status)) {
       alertDone(j);
       if (original) original.last_alerted = j.status;
     }
-    // Attention alert for needs_input (one per transition, deduplicated via last_alerted).
-    if (j.status === "needs_input" && (!original || original.last_alerted !== "needs_input")) {
+    // Attention alert for needs_input (one per transition, deduplicated via seen[key] for local/MCP jobs AND last_alerted for tracked jobs).
+    const wasNeedsInput = seen[key] === "needs_input";
+    if (j.status === "needs_input" && !wasNeedsInput && (!original || original.last_alerted !== "needs_input")) {
       const title = j.name + ": NEEDS INPUT";
       const message = (j.message || "A job is waiting for your attention.") + ".";
       try { new Notification({ title, body: message }).show(); } catch (e) {}
